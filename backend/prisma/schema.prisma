@@ -1,0 +1,429 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Role {
+  KEPALA_LAB
+  DOSEN
+  ASISTEN_LAB
+  MAHASISWA
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  PAID
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  VIRTUAL_ACCOUNT
+  QRIS
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum GradeStatus {
+  DRAFT
+  PUBLISHED
+  REVISED
+}
+
+enum CertificateStatus {
+  VALID
+  REVOKED
+}
+
+enum PracticumStatus {
+  DRAFT
+  ACTIVE
+  CLOSED
+  CANCELLED
+}
+
+// ============================================================
+// USER
+// ============================================================
+
+model User {
+  id             String   @id @default(cuid())
+  walletAddress  String?  @unique
+  nim            String?  @unique
+  nip            String?  @unique
+  name           String
+  email          String?  @unique
+  phoneNumber    String?
+  role           Role
+  passwordHash   String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  practicumsTaught   PracticumLecturer[]
+  assistantOf        PracticumAssistant[]
+  registrations      Registration[]
+  gradesGiven        Grade[]              @relation("GradeGiver")
+  gradesReceived     Grade[]              @relation("GradeReceiver")
+  attendances        Attendance[]
+  certificates       Certificate[]
+  auditLogs          AuditLog[]
+  payments           Payment[]
+
+  @@map("users")
+}
+
+// ============================================================
+// PRACTICUM
+// ============================================================
+
+model Practicum {
+  id              String          @id @default(cuid())
+  code            String          @unique
+  name            String
+  description     String?
+  department      String
+  credits         Int             @default(1)
+  quota           Int
+  fee             Decimal         @db.Decimal(10, 2)
+  status          PracticumStatus @default(DRAFT)
+  
+  // Blockchain
+  contractAddress String?
+  txHash          String?
+  blockNumber     BigInt?
+  
+  // Grading weights
+  pretestWeight   Float           @default(0.2)
+  reportWeight    Float           @default(0.4)
+  examWeight      Float           @default(0.4)
+  passingGrade    Float           @default(60.0)
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relations
+  lecturers     PracticumLecturer[]
+  assistants    PracticumAssistant[]
+  sessions      PracticumSession[]
+  modules       PracticumModule[]
+  registrations Registration[]
+  certificates  Certificate[]
+
+  @@map("practicums")
+}
+
+model PracticumLecturer {
+  id          String    @id @default(cuid())
+  practicumId String
+  userId      String
+  isCoordinator Boolean @default(false)
+  assignedAt  DateTime  @default(now())
+
+  practicum Practicum @relation(fields: [practicumId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([practicumId, userId])
+  @@map("practicum_lecturers")
+}
+
+model PracticumAssistant {
+  id          String    @id @default(cuid())
+  practicumId String
+  userId      String
+  permissions Json      @default("{}")
+  grantedAt   DateTime  @default(now())
+  grantTxHash String?
+
+  practicum Practicum @relation(fields: [practicumId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@unique([practicumId, userId])
+  @@map("practicum_assistants")
+}
+
+model PracticumSession {
+  id          String   @id @default(cuid())
+  practicumId String
+  sessionNumber Int
+  title       String
+  description String?
+  scheduledAt DateTime
+  duration    Int      // minutes
+  location    String?
+  isOnline    Boolean  @default(false)
+  meetingUrl  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  practicum   Practicum    @relation(fields: [practicumId], references: [id])
+  attendances Attendance[]
+  qrCodes     AttendanceQR[]
+
+  @@map("practicum_sessions")
+}
+
+model PracticumModule {
+  id          String   @id @default(cuid())
+  practicumId String
+  sessionNumber Int
+  title       String
+  description String?
+  ipfsHash    String?
+  ipfsUrl     String?
+  fileSize    BigInt?
+  uploadedAt  DateTime @default(now())
+  uploadedBy  String
+
+  practicum Practicum @relation(fields: [practicumId], references: [id])
+
+  @@map("practicum_modules")
+}
+
+// ============================================================
+// REGISTRATION
+// ============================================================
+
+model Registration {
+  id            String             @id @default(cuid())
+  practicumId   String
+  userId        String
+  status        RegistrationStatus @default(PENDING)
+  
+  // Blockchain
+  txHash        String?
+  blockNumber   BigInt?
+  dataHash      String?            // Hash of registration data stored on-chain
+  onChainId     String?            // Contract registration ID
+  
+  // Timestamps
+  registeredAt  DateTime           @default(now())
+  approvedAt    DateTime?
+  paidAt        DateTime?
+  completedAt   DateTime?
+  cancelledAt   DateTime?
+
+  practicum     Practicum          @relation(fields: [practicumId], references: [id])
+  user          User               @relation(fields: [userId], references: [id])
+  payments      Payment[]
+  grades        Grade[]
+
+  @@unique([practicumId, userId])
+  @@map("registrations")
+}
+
+// ============================================================
+// PAYMENT
+// ============================================================
+
+model Payment {
+  id              String        @id @default(cuid())
+  registrationId  String
+  userId          String
+  amount          Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(PENDING)
+  method          PaymentMethod?
+  
+  // Midtrans
+  midtransOrderId String?       @unique
+  midtransToken   String?
+  midtransUrl     String?
+  vaNumber        String?
+  vaBank          String?
+  qrisCode        String?
+  
+  // Blockchain
+  txHash          String?
+  blockNumber     BigInt?
+  
+  // Idempotency
+  idempotencyKey  String?       @unique
+  
+  // Timestamps
+  createdAt       DateTime      @default(now())
+  paidAt          DateTime?
+  expiredAt       DateTime?
+  
+  registration    Registration  @relation(fields: [registrationId], references: [id])
+  user            User          @relation(fields: [userId], references: [id])
+
+  @@map("payments")
+}
+
+// ============================================================
+// ATTENDANCE
+// ============================================================
+
+model AttendanceQR {
+  id          String   @id @default(cuid())
+  sessionId   String
+  qrCode      String   @unique
+  token       String   @unique
+  expiredAt   DateTime
+  createdAt   DateTime @default(now())
+  createdBy   String
+
+  session     PracticumSession @relation(fields: [sessionId], references: [id])
+  attendances Attendance[]
+
+  @@map("attendance_qrs")
+}
+
+model Attendance {
+  id           String           @id @default(cuid())
+  sessionId    String
+  userId       String
+  qrId         String?
+  status       AttendanceStatus @default(PRESENT)
+  
+  // Blockchain
+  txHash       String?
+  blockNumber  BigInt?
+  
+  // Override
+  overriddenBy String?
+  overrideReason String?
+  
+  attendedAt   DateTime         @default(now())
+  
+  session      PracticumSession @relation(fields: [sessionId], references: [id])
+  user         User             @relation(fields: [userId], references: [id])
+  qr           AttendanceQR?    @relation(fields: [qrId], references: [id])
+
+  @@unique([sessionId, userId])
+  @@map("attendances")
+}
+
+// ============================================================
+// GRADES
+// ============================================================
+
+model Grade {
+  id             String      @id @default(cuid())
+  registrationId String
+  userId         String      // Student
+  giverId        String      // Who gave the grade
+  
+  // Grade components
+  pretestScore   Float?
+  reportScore    Float?
+  examScore      Float?
+  finalScore     Float?
+  letterGrade    String?     // A, B, C, D, E
+  isPassed       Boolean?
+  
+  // Feedback
+  feedbackIpfsHash String?
+  feedbackUrl      String?
+  
+  status         GradeStatus @default(DRAFT)
+  
+  // Blockchain
+  txHash         String?
+  blockNumber    BigInt?
+  
+  // Revision history
+  revisionReason String?
+  previousGrade  Json?
+  
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  student        User         @relation("GradeReceiver", fields: [userId], references: [id])
+  giver          User         @relation("GradeGiver", fields: [giverId], references: [id])
+
+  @@unique([registrationId])
+  @@map("grades")
+}
+
+// ============================================================
+// CERTIFICATE
+// ============================================================
+
+model Certificate {
+  id            String            @id @default(cuid())
+  practicumId   String
+  userId        String
+  
+  // SBT Token
+  tokenId       BigInt?           @unique
+  contractAddress String?
+  
+  // Metadata
+  metadataIpfsHash String?
+  metadataUrl   String?
+  
+  // Certificate data
+  finalScore    Float
+  letterGrade   String
+  issuedAt      DateTime          @default(now())
+  
+  status        CertificateStatus @default(VALID)
+  revokedAt     DateTime?
+  revokeReason  String?
+  
+  // Blockchain
+  mintTxHash    String?
+  revokeTxHash  String?
+  blockNumber   BigInt?
+  
+  practicum     Practicum         @relation(fields: [practicumId], references: [id])
+  student       User              @relation(fields: [userId], references: [id])
+
+  @@unique([practicumId, userId])
+  @@map("certificates")
+}
+
+// ============================================================
+// AUDIT LOG
+// ============================================================
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String
+  entity      String
+  entityId    String?
+  details     Json?
+  ipAddress   String?
+  userAgent   String?
+  
+  // Blockchain reference
+  txHash      String?
+  blockNumber BigInt?
+  
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}

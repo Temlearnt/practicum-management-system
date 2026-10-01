@@ -1,0 +1,33 @@
+{
+  "name": "sipram-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sistem Manajemen Praktikum Berbasis Blockchain (Polygon Amoy + NestJS + Next.js)",
+  "workspaces": [
+    "backend",
+    "frontend",
+    "contracts"
+  ],
+  "scripts": {
+    "dev:backend": "npm run start:dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "dev": "npm run dev:backend",
+    "build:backend": "npm run build --workspace=backend",
+    "build:frontend": "npm run build --workspace=frontend",
+    "compile:contracts": "npm run compile --workspace=contracts",
+    "deploy:contracts": "npm run deploy --workspace=contracts",
+    "prisma:generate": "npm run prisma:generate --workspace=backend",
+    "prisma:migrate": "npm run prisma:migrate --workspace=backend"
+  },
+  "keywords": [
+    "blockchain",
+    "polygon",
+    "nestjs",
+    "nextjs",
+    "soulbound-token",
+    "midtrans",
+    "ipfs"
+  ],
+  "author": "",
+  "license": "UNLICENSED"
+}
