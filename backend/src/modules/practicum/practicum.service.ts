@@ -16,7 +16,7 @@ import {
   AssignLecturerDto,
   AssignAssistantDto,
 } from './dto/practicum.dto';
-import { PracticumStatus, Role } from '@prisma/client';
+import { PracticumStatus, Role } from '../../generated/prisma/enums';
 
 @Injectable()
 export class PracticumService {
@@ -273,7 +273,7 @@ export class PracticumService {
     await this.findOne(practicumId);
 
     const user = await this.prisma.user.findUnique({ where: { id: dto.userId } });
-    if (!user || ![Role.DOSEN, Role.KEPALA_LAB].includes(user.role as Role)) {
+    if (!user || (user.role !== Role.DOSEN && user.role !== Role.KEPALA_LAB)) {
       throw new BadRequestException('User harus berstatus Dosen atau Kepala Lab');
     }
 

@@ -16,7 +16,7 @@ import {
   RegisterDto,
   AuthResponseDto,
 } from './dto/auth.dto';
-import { Role } from '@prisma/client';
+import { Role } from '../../generated/prisma/enums';
 
 @Injectable()
 export class AuthService {

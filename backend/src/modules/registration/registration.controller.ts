@@ -23,7 +23,7 @@ import {
   CreateRegistrationDto,
   CancelRegistrationDto,
 } from './dto/registration.dto';
-import { Role } from '@prisma/client';
+import { Role } from '../../generated/prisma/enums';
 
 @ApiTags('Registrations')
 @ApiBearerAuth('JWT-auth')

@@ -30,7 +30,7 @@ import {
   AssignLecturerDto,
   AssignAssistantDto,
 } from './dto/practicum.dto';
-import { PracticumStatus, Role } from '@prisma/client';
+import { PracticumStatus, Role } from '../../generated/prisma/enums';
 
 @ApiTags('Practicums')
 @ApiBearerAuth('JWT-auth')

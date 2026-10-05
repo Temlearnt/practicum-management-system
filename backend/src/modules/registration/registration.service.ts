@@ -10,7 +10,7 @@ import { BlockchainService } from '../blockchain/blockchain.service';
 import { AuditService } from '../audit/audit.service';
 import { PracticumService } from '../practicum/practicum.service';
 import { CreateRegistrationDto } from './dto/registration.dto';
-import { RegistrationStatus, PracticumStatus } from '@prisma/client';
+import { RegistrationStatus, PracticumStatus } from '../../generated/prisma/enums';
 import * as crypto from 'crypto';
 
 @Injectable()

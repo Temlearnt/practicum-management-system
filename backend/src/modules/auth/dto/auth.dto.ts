@@ -6,7 +6,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Role } from '@prisma/client';
+import { Role } from '../../../generated/prisma/enums';
 
 export class SiweLoginDto {
   @ApiProperty({ description: 'EIP-4361 SIWE message' })

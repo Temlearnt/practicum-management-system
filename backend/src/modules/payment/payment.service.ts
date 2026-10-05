@@ -13,7 +13,7 @@ import {
   PaymentStatus,
   PaymentMethod,
   RegistrationStatus,
-} from '@prisma/client';
+} from '../../generated/prisma/enums';
 import * as crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 const Midtrans = require('midtrans-client');

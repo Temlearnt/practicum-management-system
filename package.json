@@ -17,7 +17,9 @@
     "compile:contracts": "npm run compile --workspace=contracts",
     "deploy:contracts": "npm run deploy --workspace=contracts",
     "prisma:generate": "npm run prisma:generate --workspace=backend",
-    "prisma:migrate": "npm run prisma:migrate --workspace=backend"
+    "prisma:migrate": "npm run prisma:migrate --workspace=backend",
+    "prisma:push": "npm run prisma:push --workspace=backend",
+    "prisma:seed": "npm run prisma:seed --workspace=backend"
   },
   "keywords": [
     "blockchain",

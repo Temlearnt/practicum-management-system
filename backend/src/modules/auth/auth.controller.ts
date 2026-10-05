@@ -26,6 +26,7 @@ import {
   AuthResponseDto,
 } from './dto/auth.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import type { Request as ExpressRequest } from 'express';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -79,7 +80,7 @@ export class AuthController {
   @ApiBearerAuth('JWT-auth')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Logout (FR-AUTH-05)' })
-  logout(@Request() req) {
+  logout() {
     // In production, add token to blacklist in Redis
     return { message: 'Logout berhasil' };
   }
@@ -88,7 +89,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Get current user profile' })
-  getMe(@Request() req) {
+  getMe(@Request() req: ExpressRequest & { user: unknown }) {
     return req.user;
   }
 }

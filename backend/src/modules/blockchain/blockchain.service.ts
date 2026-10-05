@@ -366,7 +366,7 @@ export class BlockchainService {
         abi,
         functionName: 'getCertificate',
         args: [tokenId],
-      }) as any[];
+      });
 
       return {
         isValid: !result[4],

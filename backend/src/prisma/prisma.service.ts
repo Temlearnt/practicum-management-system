@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../generated/prisma/client';
 
 @Injectable()
 export class PrismaService
@@ -9,7 +10,11 @@ export class PrismaService
 {
   constructor(private configService: ConfigService) {
     const dbUrl = configService.get<string>('DATABASE_URL') || process.env.DATABASE_URL;
-    super(dbUrl ? { datasources: { db: { url: dbUrl } } } : undefined);
+    if (!dbUrl) {
+      throw new Error('DATABASE_URL is required to initialize Prisma');
+    }
+
+    super({ adapter: new PrismaPg({ connectionString: dbUrl }) });
   }
 
   async onModuleInit() {

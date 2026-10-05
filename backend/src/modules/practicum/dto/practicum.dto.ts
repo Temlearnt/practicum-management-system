@@ -9,7 +9,7 @@ import {
   IsDecimal,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { PracticumStatus } from '@prisma/client';
+import { PracticumStatus } from '../../../generated/prisma/enums';
 import { Type } from 'class-transformer';
 
 export class CreatePracticumDto {

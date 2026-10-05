@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BlockchainService } from '../blockchain/blockchain.service';
-import { CertificateStatus } from '@prisma/client';
+import { CertificateStatus } from '../../generated/prisma/enums';
 
 @Injectable()
 export class CertificateService {
