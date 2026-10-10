@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createPublicClient, createWalletClient, http, parseEther, formatEther } from 'viem';
+import { createPublicClient, createWalletClient, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { polygonAmoy } from 'viem/chains';
 
@@ -10,10 +10,12 @@ export class BlockchainService {
   private readonly publicClient;
   private readonly walletClient;
   private readonly account;
+  private readonly rpcUrl?: string;
 
   constructor(private readonly config: ConfigService) {
     const rpcUrl = this.config.get<string>('BLOCKCHAIN_RPC_URL');
     const privateKey = this.config.get<string>('BLOCKCHAIN_PRIVATE_KEY');
+    this.rpcUrl = rpcUrl;
 
     this.publicClient = createPublicClient({
       chain: polygonAmoy,
@@ -28,6 +30,22 @@ export class BlockchainService {
         transport: http(rpcUrl),
       });
     }
+  }
+
+  isConfigured(contractAddress?: string): boolean {
+    return Boolean(this.rpcUrl && contractAddress && this.walletClient);
+  }
+
+  private requireContract(
+    contractAddress?: string,
+  ): NonNullable<typeof this.walletClient> {
+    if (!this.rpcUrl || !contractAddress || !this.walletClient) {
+      throw new ServiceUnavailableException(
+        'Blockchain belum dikonfigurasi untuk operasi ini',
+      );
+    }
+
+    return this.walletClient;
   }
 
   /**
@@ -59,10 +77,7 @@ export class BlockchainService {
       'CONTRACT_PRACTICUM_MANAGER',
     );
 
-    if (!contractAddress || !this.walletClient) {
-      this.logger.warn('Blockchain not configured, skipping on-chain transaction');
-      return { hash: '0x' + '0'.repeat(64), blockNumber: BigInt(0) };
-    }
+    const walletClient = this.requireContract(contractAddress);
 
     // ABI untuk createPracticum
     const abi = [
@@ -81,7 +96,7 @@ export class BlockchainService {
     ] as const;
 
     try {
-      const hash = await this.walletClient.writeContract({
+      const hash = await walletClient.writeContract({
         address: contractAddress as `0x${string}`,
         abi,
         functionName: 'createPracticum',
@@ -109,14 +124,7 @@ export class BlockchainService {
       'CONTRACT_REGISTRATION_MANAGER',
     );
 
-    if (!contractAddress || !this.walletClient) {
-      this.logger.warn('Blockchain not configured, using mock response');
-      return {
-        hash: '0x' + '0'.repeat(64),
-        blockNumber: BigInt(0),
-        onChainId: `REG-${Date.now()}`,
-      };
-    }
+    const walletClient = this.requireContract(contractAddress);
 
     const abi = [
       {
@@ -134,7 +142,7 @@ export class BlockchainService {
     ] as const;
 
     try {
-      const hash = await this.walletClient.writeContract({
+      const hash = await walletClient.writeContract({
         address: contractAddress as `0x${string}`,
         abi,
         functionName: 'register',
@@ -169,10 +177,7 @@ export class BlockchainService {
       'CONTRACT_REGISTRATION_MANAGER',
     );
 
-    if (!contractAddress || !this.walletClient) {
-      this.logger.warn('Blockchain not configured, skipping');
-      return { hash: '0x' + '0'.repeat(64), blockNumber: BigInt(0) };
-    }
+    const walletClient = this.requireContract(contractAddress);
 
     const abi = [
       {
@@ -188,7 +193,7 @@ export class BlockchainService {
     ] as const;
 
     try {
-      const hash = await this.walletClient.writeContract({
+      const hash = await walletClient.writeContract({
         address: contractAddress as `0x${string}`,
         abi,
         functionName: 'updatePaymentStatus',
@@ -216,10 +221,7 @@ export class BlockchainService {
   ): Promise<{ hash: string; blockNumber: bigint }> {
     const contractAddress = this.config.get<string>('CONTRACT_GRADE_REGISTRY');
 
-    if (!contractAddress || !this.walletClient) {
-      this.logger.warn('Blockchain not configured, skipping');
-      return { hash: '0x' + '0'.repeat(64), blockNumber: BigInt(0) };
-    }
+    const walletClient = this.requireContract(contractAddress);
 
     const abi = [
       {
@@ -239,7 +241,7 @@ export class BlockchainService {
     ] as const;
 
     try {
-      const hash = await this.walletClient.writeContract({
+      const hash = await walletClient.writeContract({
         address: contractAddress as `0x${string}`,
         abi,
         functionName: 'submitGrade',
@@ -272,14 +274,7 @@ export class BlockchainService {
   ): Promise<{ hash: string; blockNumber: bigint; tokenId: bigint }> {
     const contractAddress = this.config.get<string>('CONTRACT_CERTIFICATE_SBT');
 
-    if (!contractAddress || !this.walletClient) {
-      this.logger.warn('Blockchain not configured, returning mock');
-      return {
-        hash: '0x' + '0'.repeat(64),
-        blockNumber: BigInt(0),
-        tokenId: BigInt(Date.now()),
-      };
-    }
+    const walletClient = this.requireContract(contractAddress);
 
     const abi = [
       {
@@ -297,7 +292,7 @@ export class BlockchainService {
     ] as const;
 
     try {
-      const hash = await this.walletClient.writeContract({
+      const hash = await walletClient.writeContract({
         address: contractAddress as `0x${string}`,
         abi,
         functionName: 'issueCertificate',
@@ -334,14 +329,10 @@ export class BlockchainService {
   }> {
     const contractAddress = this.config.get<string>('CONTRACT_CERTIFICATE_SBT');
 
-    if (!contractAddress) {
-      return {
-        isValid: false,
-        owner: '',
-        practicumId: '',
-        finalScore: 0,
-        issuedAt: 0,
-      };
+    if (!contractAddress || !this.rpcUrl) {
+      throw new ServiceUnavailableException(
+        'Verifikasi blockchain belum dikonfigurasi',
+      );
     }
 
     const abi = [
@@ -388,8 +379,9 @@ export class BlockchainService {
     walletAddress: string,
     sessionId: string,
   ): Promise<{ hash: string; blockNumber: bigint }> {
-    // Implementation similar to other write functions
-    return { hash: '0x' + '0'.repeat(64), blockNumber: BigInt(0) };
+    throw new ServiceUnavailableException(
+      'Pencatatan presensi on-chain belum diimplementasikan',
+    );
   }
 
   /**
@@ -399,6 +391,8 @@ export class BlockchainService {
     walletAddress: string,
     practicumId: string,
   ): Promise<{ hash: string }> {
-    return { hash: '0x' + '0'.repeat(64) };
+    throw new ServiceUnavailableException(
+      'Pemberian role asisten on-chain belum diimplementasikan',
+    );
   }
 }

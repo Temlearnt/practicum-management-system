@@ -2,7 +2,7 @@ import { Controller, Post, Get, Body, Param, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { AttendanceService } from './attendance.service';
 
-@ApiTags('attendance')
+@ApiTags('Attendance')
 @Controller('attendance')
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}

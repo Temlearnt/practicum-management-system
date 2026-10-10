@@ -2,7 +2,7 @@ import { Controller, Post, Get, Body, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { CertificateService } from './certificate.service';
 
-@ApiTags('certificates')
+@ApiTags('Certificates')
 @Controller('certificates')
 export class CertificateController {
   constructor(private readonly certificateService: CertificateService) {}
