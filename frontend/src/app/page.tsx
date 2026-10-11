@@ -1,7 +1,5 @@
-'use client';
-
-import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { SectionTransitions } from '@/components/SectionTransitions';
 import { ArrowDown, ArrowRight, ArrowUpRight, Award, BookOpen, CalendarDays, CheckCircle2, FlaskConical, GraduationCap, Microscope, ShieldCheck, Sparkles } from 'lucide-react';
 
 const guides = [
@@ -17,33 +15,8 @@ const labs = [
 ];
 
 export default function HomePage() {
-  const [progress, setProgress] = useState(0);
-  const [showLoader, setShowLoader] = useState(true);
-
-  useEffect(() => {
-    let current = 0;
-    const timer = window.setInterval(() => {
-      current = Math.min(current + 4, 100);
-      setProgress(current);
-      if (current === 100) {
-        window.clearInterval(timer);
-        window.setTimeout(() => setShowLoader(false), 180);
-      }
-    }, 18);
-    const sections = document.querySelectorAll<HTMLElement>('.reveal-on-scroll');
-    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
-      }
-    }), { threshold: 0.12 });
-    sections.forEach((section) => observer.observe(section));
-    return () => { window.clearInterval(timer); observer.disconnect(); };
-  }, []);
-
   return (
     <>
-      {showLoader && <div className="page-loader" aria-label={`Memuat ${progress}%`}><div className="loader-brand">SIPRAM<span>.</span></div><div className="loader-track"><div style={{ width: `${progress}%` }} /></div><div className="loader-number">{progress}<span>%</span></div></div>}
       <div className="portal-page">
         <section id="beranda" className="hero-section">
           <div className="hero-content">
@@ -90,6 +63,7 @@ export default function HomePage() {
 
         <section id="layanan" className="service-links"><Link href="/registrasi"><span>01</span><strong>Registrasi praktikum</strong><ArrowUpRight size={18} /></Link><Link href="/cek-status"><span>02</span><strong>Cek status pendaftaran</strong><ArrowUpRight size={18} /></Link><Link href="/sertifikat"><span>03</span><strong>Cek & cetak sertifikat</strong><ArrowUpRight size={18} /></Link><Link href="/login"><span>04</span><strong>Login mahasiswa</strong><ArrowUpRight size={18} /></Link></section>
       </div>
+      <SectionTransitions />
     </>
   );
 }
