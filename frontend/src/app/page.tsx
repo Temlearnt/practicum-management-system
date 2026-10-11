@@ -1,470 +1,95 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import {
-  ShieldCheck,
-  Award,
-  Zap,
-  CheckCircle2,
-  Lock,
-  ArrowRight,
-  ExternalLink,
-  QrCode,
-  Search,
-  BookOpen,
-  Users,
-  CreditCard,
-  FileCheck,
-} from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, Award, BookOpen, CalendarDays, CheckCircle2, FlaskConical, GraduationCap, Microscope, ShieldCheck, Sparkles } from 'lucide-react';
 
-const mockPracticums = [
-  {
-    id: '1',
-    code: 'TK-301',
-    name: 'Praktikum Rekayasa Bioproses',
-    department: 'Teknik Kimia',
-    quota: 40,
-    registered: 28,
-    fee: 150000,
-    status: 'ACTIVE',
-    credits: 2,
-    lecturer: 'Dr. Andi, M.T.',
-  },
-  {
-    id: '2',
-    code: 'IF-204',
-    name: 'Praktikum Struktur Data & Algoritma',
-    department: 'Teknik Informatika',
-    quota: 60,
-    registered: 52,
-    fee: 125000,
-    status: 'ACTIVE',
-    credits: 1,
-    lecturer: 'Prof. Rahmat, Ph.D.',
-  },
-  {
-    id: '3',
-    code: 'EL-102',
-    name: 'Praktikum Rangkaian Elektrik & Sensor',
-    department: 'Teknik Elektro',
-    quota: 35,
-    registered: 35,
-    fee: 175000,
-    status: 'FULL',
-    credits: 2,
-    lecturer: 'Ir. Hendra, M.Eng.',
-  },
+const guides = [
+  { no: '01', icon: BookOpen, title: 'Pahami persyaratan', text: 'Baca panduan, prasyarat, dan tata tertib sebelum memilih mata praktikum.' },
+  { no: '02', icon: CalendarDays, title: 'Pilih jadwal', text: 'Periksa periode pendaftaran dan jadwal sesi melalui akun mahasiswa.' },
+  { no: '03', icon: CheckCircle2, title: 'Daftar & pantau', text: 'Kirim pendaftaran, ikuti proses persetujuan, lalu pantau statusnya.' },
+];
+
+const labs = [
+  { icon: FlaskConical, name: 'Eksperimen terarah', tag: 'PRAKTIK LANGSUNG', text: 'Pelajari konsep melalui percobaan, pengamatan, dan pencatatan hasil yang terstruktur.' },
+  { icon: Microscope, name: 'Fasilitas terkelola', tag: 'RUANG LABORATORIUM', text: 'Informasi ruang, peralatan, dan kebutuhan keselamatan tersedia sebelum sesi dimulai.' },
+  { icon: GraduationCap, name: 'Belajar kolaboratif', tag: 'DIBIMBING PENGAJAR', text: 'Kerjakan modul bersama kelompok dengan arahan dosen dan asisten laboratorium.' },
 ];
 
 export default function HomePage() {
-  const router = useRouter();
-  const [searchToken, setSearchToken] = useState('');
-  const [selectedPracticum, setSelectedPracticum] = useState<any>(null);
-  const [nim, setNim] = useState('');
-  const [fullName, setFullName] = useState('');
-  const [paymentStep, setPaymentStep] = useState<'form' | 'payment' | 'success'>('form');
-  const [paymentMethod, setPaymentMethod] = useState<'VA' | 'QRIS'>('VA');
+  const [progress, setProgress] = useState(0);
+  const [showLoader, setShowLoader] = useState(true);
 
-  const handleVerify = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchToken.trim()) {
-      router.push(`/verify/${searchToken.trim()}`);
-    }
-  };
-
-  const handleRegisterSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPaymentStep('payment');
-  };
-
-  const handlePayConfirm = () => {
-    setPaymentStep('success');
-  };
+  useEffect(() => {
+    let current = 0;
+    const timer = window.setInterval(() => {
+      current = Math.min(current + 4, 100);
+      setProgress(current);
+      if (current === 100) {
+        window.clearInterval(timer);
+        window.setTimeout(() => setShowLoader(false), 180);
+      }
+    }, 18);
+    const sections = document.querySelectorAll<HTMLElement>('.reveal-on-scroll');
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    }), { threshold: 0.12 });
+    sections.forEach((section) => observer.observe(section));
+    return () => { window.clearInterval(timer); observer.disconnect(); };
+  }, []);
 
   return (
-    <div className="space-y-24 py-10">
-      {/* 1. HERO SECTION */}
-      <section className="relative px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center pt-8">
-        <div className="absolute inset-0 -z-10 flex items-center justify-center">
-          <div className="w-[600px] h-[350px] bg-indigo-600/15 rounded-full blur-[140px] pointer-events-none" />
-          <div className="w-[400px] h-[250px] bg-sky-500/10 rounded-full blur-[100px] pointer-events-none" />
-        </div>
-
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full glass-panel text-xs font-medium text-indigo-300 mb-6 border border-indigo-500/20">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          Polygon Amoy Testnet & Midtrans Gateway Integrated
-        </div>
-
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight max-w-5xl mx-auto leading-[1.15]">
-          Sistem Manajemen Praktikum <br />
-          <span className="gradient-text">Berbasis Blockchain</span>
-        </h1>
-
-        <p className="mt-6 text-lg sm:text-xl text-gray-300 max-w-3xl mx-auto font-normal leading-relaxed">
-          Mendigitalkan dan mengamankan seluruh siklus praktikum perguruan tinggi: Pendaftaran otomatis, pembayaran VA/QRIS Midtrans terverifikasi, nilai transparan on-chain, serta penerbitan sertifikat digital <strong>Soulbound Token (SBT)</strong> yang anti-pemalsuan.
-        </p>
-
-        <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
-          <a
-            href="#praktikum"
-            className="px-6 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition shadow-xl shadow-indigo-600/30 flex items-center gap-2"
-          >
-            Daftar Praktikum Sekarang
-            <ArrowRight className="w-4 h-4" />
-          </a>
-          <a
-            href="#verifikasi"
-            className="px-6 py-3.5 rounded-xl glass-panel text-gray-200 hover:text-white hover:border-indigo-500/40 font-semibold transition flex items-center gap-2"
-          >
-            <ShieldCheck className="w-5 h-5 text-indigo-400" />
-            Cek Keaslian Sertifikat
-          </a>
-        </div>
-
-        {/* METRICS STRIP */}
-        <div className="mt-16 grid grid-cols-2 md:grid-cols-4 gap-4 max-w-5xl mx-auto">
-          <div className="glass-panel p-5 rounded-2xl text-left border-l-4 border-l-indigo-500">
-            <div className="text-3xl font-extrabold text-white">0</div>
-            <div className="text-xs text-gray-400 mt-1">Insiden Manipulasi Nilai (Immutable On-Chain)</div>
+    <>
+      {showLoader && <div className="page-loader" aria-label={`Memuat ${progress}%`}><div className="loader-brand">SIPRAM<span>.</span></div><div className="loader-track"><div style={{ width: `${progress}%` }} /></div><div className="loader-number">{progress}<span>%</span></div></div>}
+      <div className="portal-page">
+        <section id="beranda" className="hero-section">
+          <div className="hero-content">
+            <div className="eyebrow"><span className="eyebrow-dot" /> PORTAL INFORMASI PRAKTIKUM</div>
+            <h1>Ruang belajar<br />dimulai <span>dari sini.</span></h1>
+            <p className="hero-copy">Temukan informasi praktikum, siapkan kebutuhanmu, dan kelola setiap proses akademik dalam satu portal.</p>
+            <div className="hero-actions"><Link href="/registrasi" className="button button-primary">Mulai registrasi <ArrowRight size={17} /></Link><Link href="/#panduan" className="button button-quiet">Jelajahi panduan <ArrowDown size={16} /></Link></div>
+            <div className="hero-note"><ShieldCheck size={16} /><span>Informasi akademik tersusun dalam satu alur yang jelas</span></div>
           </div>
-          <div className="glass-panel p-5 rounded-2xl text-left border-l-4 border-l-sky-500">
-            <div className="text-3xl font-extrabold text-white">100%</div>
-            <div className="text-xs text-gray-400 mt-1">Sertifikat Terverifikasi On-Chain (SBT ERC-721)</div>
+          <div className="hero-visual" aria-label="Ilustrasi kegiatan laboratorium">
+            <div className="visual-topline"><span>LEARNING IN MOTION</span><span>01 — 04</span></div>
+            <div className="visual-sun" />
+            <div className="visual-orbit orbit-one" /><div className="visual-orbit orbit-two" />
+            <div className="visual-vessel"><div className="vessel-neck" /><div className="vessel-body"><div className="vessel-liquid" /></div></div>
+            <div className="visual-spark spark-a">✳</div><div className="visual-spark spark-b">✦</div>
+            <div className="visual-caption"><span>01 / PRAKTIKUM</span><strong>Curiosity, in practice.</strong></div>
+            <div className="visual-stamp"><span>LEARN</span><span>BY</span><span>DOING</span></div>
           </div>
-          <div className="glass-panel p-5 rounded-2xl text-left border-l-4 border-l-teal-500">
-            <div className="text-3xl font-extrabold text-white">&lt; 5 Mnt</div>
-            <div className="text-xs text-gray-400 mt-1">Waktu Pendaftaran & VA/QRIS Instan</div>
-          </div>
-          <div className="glass-panel p-5 rounded-2xl text-left border-l-4 border-l-emerald-500">
-            <div className="text-3xl font-extrabold text-white">Rp 0</div>
-            <div className="text-xs text-gray-400 mt-1">Beban Gas Fee Mahasiswa (Hybrid Architecture)</div>
-          </div>
-        </div>
-      </section>
+          <a className="hero-scroll" href="#panduan"><span>SCROLL UNTUK MENJELAJAH</span><ArrowDown size={15} /></a>
+          <div className="hero-index">SIPRAM / 2026</div>
+        </section>
 
-      {/* 2. VERIFIKASI SERTIFIKAT CEPAT */}
-      <section id="verifikasi" className="max-w-4xl mx-auto px-4 sm:px-6">
-        <div className="glass-panel p-8 sm:p-10 rounded-3xl border border-indigo-500/30 relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-            <Award className="w-48 h-48 text-indigo-400" />
-          </div>
+        <section id="panduan" className="content-section guide-section reveal-on-scroll">
+          <div className="section-heading"><div><div className="eyebrow">MULAI DENGAN TERARAH</div><h2>Langkah kecil,<br /><span>proses yang jelas.</span></h2></div><p>Semua yang kamu perlukan untuk memulai praktikum, dari persiapan hingga memantau hasil.</p></div>
+          <div className="guide-grid">{guides.map(({ no, icon: Icon, title, text }) => <article className="guide-card" key={no}><div className="card-top"><span>{no} / 03</span><Icon size={20} /></div><h3>{title}</h3><p>{text}</p><Link href={no === '03' ? '/cek-status' : '/registrasi'} aria-label={`Lanjut ke ${title}`}><ArrowUpRight size={18} /></Link></article>)}</div>
+        </section>
 
-          <div className="relative z-10 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto">
-              <Search className="w-6 h-6" />
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white">
-              Verifikasi Sertifikat Praktikum Publik (SBT)
-            </h2>
-            <p className="text-gray-400 text-sm max-w-xl mx-auto">
-              Perusahaan, HRD, dan Institusi dapat langsung memverifikasi keabsahan sertifikat mahasiswa tanpa perlu kontak manual ke kampus. Data ditarik langsung dari smart contract Polygon.
-            </p>
+        <section id="jadwal" className="schedule-section reveal-on-scroll">
+          <div className="schedule-intro"><div className="eyebrow eyebrow-light">ATUR WAKTU BELAJARMU</div><h2>Jadwal yang baik<br />membuat ruang<br /><span>untuk berkembang.</span></h2><p>Jadwal sesi mengikuti praktikum yang kamu ambil. Masuk untuk melihat waktu, lokasi, dan pembaruan dari pengajar.</p><Link href="/jadwal" className="button button-light">Lihat jadwal saya <ArrowRight size={16} /></Link></div>
+          <div className="schedule-panel"><div className="schedule-panel-head"><span>ALUR KEGIATAN</span><CalendarDays size={18} /></div><div className="schedule-row"><span className="schedule-marker">01</span><div><strong>Persiapan</strong><p>Baca modul dan periksa perlengkapan sesi</p></div><span className="schedule-label">SEBELUM SESI</span></div><div className="schedule-row"><span className="schedule-marker">02</span><div><strong>Kegiatan laboratorium</strong><p>Ikuti sesi sesuai jadwal praktikum terdaftar</p></div><span className="schedule-label">SESI PRAKTIK</span></div><div className="schedule-row"><span className="schedule-marker">03</span><div><strong>Laporan & evaluasi</strong><p>Kumpulkan hasil melalui arahan pengajar</p></div><span className="schedule-label">SETELAH SESI</span></div><div className="schedule-foot"><span>JADWAL PERSONAL</span><Link href="/jadwal">Lihat jadwal saya <ArrowRight size={13} /></Link></div></div>
+        </section>
 
-            <form onSubmit={handleVerify} className="mt-6 flex flex-col sm:flex-row gap-3 max-w-xl mx-auto">
-              <input
-                type="text"
-                placeholder="Masukkan Token ID Sertifikat (Contoh: 1)"
-                value={searchToken}
-                onChange={(e) => setSearchToken(e.target.value)}
-                className="flex-1 px-4 py-3 rounded-xl bg-gray-900/90 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 text-sm"
-              />
-              <button
-                type="submit"
-                className="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20"
-              >
-                Verifikasi On-Chain
-              </button>
-            </form>
+        <section id="laboratorium" className="content-section lab-section reveal-on-scroll">
+          <div className="section-heading"><div><div className="eyebrow">BELAJAR LEBIH DEKAT</div><h2>Kenali ruang<br /><span>laboratoriummu.</span></h2></div><p>Laboratorium adalah tempat teori bertemu pengalaman. Kenali alur, fasilitas, dan cara belajar yang mendukung kegiatanmu.</p></div>
+          <div className="lab-grid">{labs.map(({ icon: Icon, name, tag, text }, index) => <article className={`lab-card lab-card-${index + 1}`} key={name}><div className="lab-visual"><span className="lab-count">0{index + 1}</span><Icon size={45} strokeWidth={1.15} /><span className="lab-orbit-mark">✳</span></div><div className="lab-body"><span className="eyebrow">{tag}</span><h3>{name}</h3><p>{text}</p></div></article>)}</div>
+        </section>
 
-            <div className="pt-2">
-              <Link href="/verify/1" className="text-xs text-indigo-400 hover:underline">
-                → Coba lihat contoh sertifikat terverifikasi (Token ID #1)
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+        <section id="galeri" className="gallery-section reveal-on-scroll">
+          <div className="section-heading"><div><div className="eyebrow">CERITA DI BALIK PRAKTIK</div><h2>Rasa ingin tahu<br /><span>jadi pengalaman.</span></h2></div><p>Setiap sesi memberi kesempatan untuk mencoba, berdiskusi, dan menemukan hal baru.</p></div>
+          <div className="gallery-grid"><div className="gallery-tile gallery-main"><div className="gallery-art art-lab"><span className="art-ring ring-a"/><span className="art-ring ring-b"/><span className="art-flask">◒</span><span className="art-cross">✳</span></div><div className="gallery-label"><span>01 — EXPLORE</span><strong>Amati. Coba. Pahami.</strong></div></div><div className="gallery-tile gallery-secondary"><div className="gallery-art art-notes"><div className="note-sheet"><span>OBSERVATION</span><i/><i/><i/><b>✳</b></div><span className="art-cross">+</span></div><div className="gallery-label"><span>02 — DOCUMENT</span><strong>Setiap temuan berarti.</strong></div></div><div className="gallery-tile gallery-tertiary"><div className="gallery-art art-team"><span className="team-circle circle-one"/><span className="team-circle circle-two"/><span className="team-circle circle-three"/><span className="team-line"/></div><div className="gallery-label"><span>03 — COLLABORATE</span><strong>Tumbuh bersama.</strong></div></div></div>
+        </section>
 
-      {/* 3. DAFTAR PRAKTIKUM TERSEDIA */}
-      <section id="praktikum" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-8 gap-4">
-          <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Pendaftaran Terbuka</span>
-            <h2 className="text-3xl font-bold text-white mt-1">Daftar Praktikum Semester Ini</h2>
-            <p className="text-gray-400 text-sm mt-1">Pilih praktikum dan selesaikan pembayaran otomatis via Midtrans Virtual Account / QRIS</p>
-          </div>
-          <div className="flex items-center gap-2 text-xs text-emerald-400 bg-emerald-500/10 px-3 py-1.5 rounded-lg border border-emerald-500/20">
-            <CheckCircle2 className="w-4 h-4" />
-            Kuotasi & Data Sinkron dengan Smart Contract
-          </div>
-        </div>
+        <section className="portal-cta reveal-on-scroll"><div className="cta-symbol"><Sparkles size={23} /></div><div><div className="eyebrow eyebrow-light">SIAP MEMULAI?</div><h2>Praktikkan rasa ingin tahumu.</h2><p>Masuk atau buat akun untuk mengakses registrasi dan informasi akademik personal.</p></div><Link href="/registrasi" className="button button-light">Ke registrasi <ArrowRight size={17} /></Link></section>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {mockPracticums.map((p) => {
-            const isFull = p.registered >= p.quota;
-            return (
-              <div
-                key={p.id}
-                className="glass-panel glass-panel-hover rounded-2xl p-6 flex flex-col justify-between border border-white/5"
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <span className="px-2.5 py-1 text-xs font-mono font-semibold text-indigo-300 bg-indigo-500/10 rounded-md border border-indigo-500/20">
-                      {p.code}
-                    </span>
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        isFull
-                          ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                          : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      }`}
-                    >
-                      {isFull ? 'Kuota Penuh' : 'Tersedia'}
-                    </span>
-                  </div>
-
-                  <h3 className="text-lg font-bold text-white mt-4">{p.name}</h3>
-                  <p className="text-xs text-gray-400 mt-1">{p.department} • {p.credits} SKS</p>
-                  <p className="text-xs text-gray-500 mt-0.5">Dosen: {p.lecturer}</p>
-
-                  <div className="mt-6 space-y-2">
-                    <div className="flex justify-between text-xs text-gray-400">
-                      <span>Sisa Kuota:</span>
-                      <span className="font-semibold text-white">{p.quota - p.registered} dari {p.quota} kursi</span>
-                    </div>
-                    <div className="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
-                      <div
-                        className="h-full bg-indigo-500 rounded-full"
-                        style={{ width: `${(p.registered / p.quota) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 pt-4 border-t border-white/5 flex items-center justify-between">
-                  <div>
-                    <div className="text-[10px] text-gray-400">Biaya Praktikum:</div>
-                    <div className="text-base font-bold text-white">
-                      Rp {p.fee.toLocaleString('id-ID')}
-                    </div>
-                  </div>
-                  <button
-                    disabled={isFull}
-                    onClick={() => {
-                      setSelectedPracticum(p);
-                      setPaymentStep('form');
-                    }}
-                    className={`px-4 py-2 rounded-xl text-xs font-semibold transition ${
-                      isFull
-                        ? 'bg-gray-800 text-gray-500 cursor-not-allowed'
-                        : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/20'
-                    }`}
-                  >
-                    {isFull ? 'Penuh' : 'Daftar Sekarang'}
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 4. MODAL PENDAFTARAN & MIDTRANS PAYMENT SIMULATOR */}
-      {selectedPracticum && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#111827] border border-gray-700 w-full max-w-lg rounded-3xl p-6 sm:p-8 relative shadow-2xl">
-            <button
-              onClick={() => setSelectedPracticum(null)}
-              className="absolute top-5 right-5 text-gray-400 hover:text-white"
-            >
-              ✕
-            </button>
-
-            {paymentStep === 'form' && (
-              <div>
-                <span className="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Langkah 1/2</span>
-                <h3 className="text-xl font-bold text-white mt-1">Formulir Pendaftaran Praktikum</h3>
-                <p className="text-xs text-gray-400 mt-1">{selectedPracticum.name} ({selectedPracticum.code})</p>
-
-                <form onSubmit={handleRegisterSubmit} className="mt-6 space-y-4">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-300 mb-1">Nomor Induk Mahasiswa (NIM)</label>
-                    <input
-                      required
-                      type="text"
-                      placeholder="Contoh: 2110511045"
-                      value={nim}
-                      onChange={(e) => setNim(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-300 mb-1">Nama Lengkap</label>
-                    <input
-                      required
-                      type="text"
-                      placeholder="Contoh: Budi Santoso"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-xl bg-gray-900 border border-gray-700 text-white text-sm focus:outline-none focus:border-indigo-500"
-                    />
-                  </div>
-                  <div className="p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300 flex items-start gap-2">
-                    <Lock className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>Data diri Anda akan di-hash secara kriptografis dan disimpan on-chain untuk menjamin keaslian data.</span>
-                  </div>
-
-                  <div className="pt-4 flex justify-between items-center">
-                    <div>
-                      <span className="text-xs text-gray-400">Total Biaya:</span>
-                      <div className="text-lg font-bold text-white">Rp {selectedPracticum.fee.toLocaleString('id-ID')}</div>
-                    </div>
-                    <button
-                      type="submit"
-                      className="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-lg shadow-indigo-600/20"
-                    >
-                      Lanjut ke Pembayaran →
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-
-            {paymentStep === 'payment' && (
-              <div>
-                <span className="text-xs font-semibold text-indigo-400 uppercase tracking-wider">Langkah 2/2</span>
-                <h3 className="text-xl font-bold text-white mt-1">Pembayaran Midtrans Gateway</h3>
-                <p className="text-xs text-gray-400 mt-1">Silakan pilih metode pembayaran otomatis</p>
-
-                <div className="mt-4 flex gap-2">
-                  <button
-                    onClick={() => setPaymentMethod('VA')}
-                    className={`flex-1 py-2.5 rounded-xl border text-xs font-medium transition ${
-                      paymentMethod === 'VA'
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
-                        : 'border-gray-700 text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    BCA / Mandiri VA
-                  </button>
-                  <button
-                    onClick={() => setPaymentMethod('QRIS')}
-                    className={`flex-1 py-2.5 rounded-xl border text-xs font-medium transition ${
-                      paymentMethod === 'QRIS'
-                        ? 'bg-indigo-600/20 border-indigo-500 text-white'
-                        : 'border-gray-700 text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    QRIS (GoPay/OVO/ShopeePay)
-                  </button>
-                </div>
-
-                <div className="mt-6 p-5 rounded-2xl bg-gray-900 border border-gray-800 text-center">
-                  {paymentMethod === 'VA' ? (
-                    <div>
-                      <div className="text-xs text-gray-400">Nomor Virtual Account Midtrans:</div>
-                      <div className="text-2xl font-mono font-bold text-indigo-300 mt-1 tracking-wider">
-                        80777 0821 1051 1045
-                      </div>
-                      <div className="text-[11px] text-gray-500 mt-2">Batas waktu bayar: 24 Jam</div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center">
-                      <div className="w-40 h-40 bg-white rounded-xl p-2 flex items-center justify-center">
-                        <QrCode className="w-36 h-36 text-black" />
-                      </div>
-                      <div className="text-xs text-gray-400 mt-2">Pindai dengan aplikasi m-Banking atau E-Wallet</div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-6 flex justify-between items-center">
-                  <button
-                    onClick={() => setPaymentStep('form')}
-                    className="text-xs text-gray-400 hover:text-white"
-                  >
-                    ← Kembali
-                  </button>
-                  <button
-                    onClick={handlePayConfirm}
-                    className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition shadow-lg shadow-emerald-600/20 flex items-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Simulasi Bayar Berhasil
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {paymentStep === 'success' && (
-              <div className="text-center py-6 space-y-4">
-                <div className="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h3 className="text-2xl font-bold text-white">Pembayaran Dikonfirmasi!</h3>
-                <p className="text-xs text-gray-300 max-w-sm mx-auto">
-                  Webhook Midtrans berhasil diverifikasi. Smart contract <strong>RegistrationManager</strong> telah mengupdate status pendaftaran Anda menjadi <strong>PAID</strong> on-chain.
-                </p>
-                <div className="p-3 bg-gray-900 rounded-xl text-left font-mono text-[11px] text-gray-400 border border-gray-800">
-                  <div>txHash: 0x8f2a9c14e7b89d41c8f1...</div>
-                  <div>Status: On-Chain Confirmed (Polygon Amoy)</div>
-                </div>
-                <button
-                  onClick={() => setSelectedPracticum(null)}
-                  className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition"
-                >
-                  Tutup & Kembali ke Beranda
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 5. ARSITEKTUR HYBRID BLOCKCHAIN + MIDTRANS */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-12">
-          <span className="text-xs font-bold uppercase tracking-wider text-indigo-400">Teknologi Mutakhir</span>
-          <h2 className="text-3xl font-bold text-white mt-1">Mengapa Arsitektur Hybrid?</h2>
-          <p className="text-gray-400 text-sm mt-2">
-            Menggabungkan keunggulan blockchain untuk transparansi dengan kemudahan database dan gateway pembayaran lokal Indonesia.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Anti-Manipulasi Nilai</h3>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              Komponen nilai pretest, laporan, dan ujian dihitung otomatis oleh Smart Contract GradeRegistry. Dosen & Asisten tidak bisa mengubah nilai di belakang tanpa jejak audit on-chain.
-            </p>
-          </div>
-
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center">
-              <CreditCard className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Pembayaran Mudah (Midtrans)</h3>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              Mahasiswa membayar dengan Rupiah via Virtual Account BCA/Mandiri/BRI atau QRIS e-wallet. Operator backend mengupdate status on-chain dengan signature verifikasi yang aman.
-            </p>
-          </div>
-
-          <div className="glass-panel p-6 rounded-2xl border border-white/5 space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-500/10 text-teal-400 flex items-center justify-center">
-              <Award className="w-5 h-5" />
-            </div>
-            <h3 className="text-base font-bold text-white">Sertifikat Soulbound (SBT)</h3>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              Sertifikat diterbitkan sebagai ERC-721 Soulbound Token yang tidak bisa dipindahtangankan atau dijual. Metadata dan bukti laporan tersimpan abadi di jaringan IPFS Pinata.
-            </p>
-          </div>
-        </div>
-      </section>
-    </div>
+        <section id="layanan" className="service-links"><Link href="/registrasi"><span>01</span><strong>Registrasi praktikum</strong><ArrowUpRight size={18} /></Link><Link href="/cek-status"><span>02</span><strong>Cek status pendaftaran</strong><ArrowUpRight size={18} /></Link><Link href="/sertifikat"><span>03</span><strong>Cek & cetak sertifikat</strong><ArrowUpRight size={18} /></Link><Link href="/login"><span>04</span><strong>Login mahasiswa</strong><ArrowUpRight size={18} /></Link></section>
+      </div>
+    </>
   );
 }
