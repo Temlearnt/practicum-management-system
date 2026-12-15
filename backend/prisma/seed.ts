@@ -1,7 +1,7 @@
 import { config as loadEnv } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.ts';
-import { hash } from 'bcrypt';
+import { hash } from 'bcryptjs';
 
 loadEnv({ path: '../.env' });
 

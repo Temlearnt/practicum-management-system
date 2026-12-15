@@ -1,0 +1,192 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIPRAM · Sistem Informasi Praktikum Fakultas Teknik UNKRIS</title>
+<meta name="description" content="Registrasi, jadwal, pembayaran, dan sertifikasi praktikum Fakultas Teknik Universitas Krisnadwipayana dalam satu sistem.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#111;--mut:#6a6e76;--ac:#2563eb;--tint:#eef3fd;--ln:rgba(17,17,17,.14);--e:cubic-bezier(.76,0,.24,1);--g:clamp(20px,3vw,48px)}
+*{box-sizing:border-box;margin:0}html{scroll-behavior:smooth}html.lenis{scroll-behavior:auto!important}
+body{font:400 17px/1.55 'Inter Tight',system-ui,sans-serif;color:var(--ink);background:var(--bg);overflow-x:clip}
+a{color:inherit;text-decoration:none}::selection{background:var(--ac);color:#fff}:focus-visible{outline:2px solid var(--ac);outline-offset:3px}
+h1,h2,h3,h4{font-weight:600;letter-spacing:-.045em;line-height:1}.sm{font-size:13px;line-height:1.45;color:var(--mut)}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}.w i,.mk>span{display:inline-block;font-style:normal}.mk{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em;perspective:900px}.mk>span{display:block}
+[data-ln]{position:relative}[data-ln]:before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--ln);transform:scaleX(var(--s,1));transform-origin:left}
+/* loader */
+#ld{position:fixed;inset:0;z-index:99;background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:flex-end;padding:var(--g);transition:transform .9s var(--e)}#ld.done{transform:translateY(-100%)}
+#ld b{font:600 clamp(80px,18vw,240px)/.9 'Inter Tight';letter-spacing:-.06em}#ld span{font:500 13px 'JetBrains Mono',monospace;color:#9aa0aa;margin-bottom:10px}
+/* nav */
+.nv{position:fixed;inset:0 0 auto;z-index:50;display:flex;justify-content:space-between;align-items:center;padding:16px var(--g);background:rgba(255,255,255,.9);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--ln);font-size:14px}.nv nav{display:flex;gap:26px}
+.nv nav a{position:relative;padding-block:2px}.nv nav a:after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .5s var(--e)}.nv nav a:hover:after{transform:scaleX(1);transform-origin:left}
+.nv>a{font-weight:600;letter-spacing:-.02em}
+.bg{display:none;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
+#mm{position:fixed;inset:0;z-index:49;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 var(--g);clip-path:inset(0 0 100% 0);visibility:hidden;transition:clip-path .8s var(--e),visibility 0s .8s}#mm.open{clip-path:inset(0);visibility:visible;transition:clip-path .8s var(--e)}#mm a{font:600 clamp(40px,12vw,76px)/1.05 'Inter Tight';letter-spacing:-.045em}
+/* hero */
+.hero{padding:88px var(--g) 40px;text-align:center}.hm{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;text-align:left}
+.nm{font-size:clamp(34px,6.6vw,108px);margin:5vh 0 14px}.nm .l{display:block;overflow:hidden;padding-bottom:.12em;margin-bottom:-.12em}.nm .l i{display:block;font-style:normal}
+.sub{max-width:34em;margin:0 auto;color:var(--mut)}.cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+.bt{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border:1px solid var(--ink);background:var(--ink);color:#fff;font:500 15px 'Inter Tight';cursor:pointer;transition:background .4s,border-color .4s,color .4s}.bt.o{background:transparent;color:var(--ink)}.bt:hover{background:var(--ac);border-color:var(--ac);color:#fff}
+.stage{position:relative;width:min(100%,1120px);height:470px;margin:28px auto 0;perspective:1200px}
+.ph{position:absolute;left:calc(50% - 150px);bottom:0;width:300px;height:375px;border-radius:999px 999px 28px 28px;overflow:hidden;background:radial-gradient(120% 90% at 20% 0,#dce8ff,var(--tint) 60%);display:grid;place-items:center;transform-style:preserve-3d}
+.kp{width:200px;background:#fff;border:1px solid var(--ln);border-radius:14px;padding:18px;text-align:left;box-shadow:0 24px 50px -18px rgba(37,99,235,.45);transform:translateY(40px)}.kp small{color:var(--mut);font-size:12px}.kp b{display:block;font-size:26px;letter-spacing:-.04em;margin:4px 0 14px}.kp i{display:block;height:8px;background:var(--tint);border-radius:4px;margin-bottom:8px}.kp i:nth-of-type(2){width:70%}.kp span{display:inline-block;margin-top:8px;font:500 11px 'JetBrains Mono',monospace;background:var(--ac);color:#fff;padding:3px 8px;border-radius:5px}
+.cd{position:absolute;left:var(--l);top:var(--t);z-index:2}.cd span{display:block;font:500 13px 'JetBrains Mono',monospace;padding:7px 11px;background:#fff;border:1px solid var(--ln);border-radius:8px;white-space:nowrap;animation:fl 6s ease-in-out infinite}.cd.b span{background:var(--ac);border-color:var(--ac);color:#fff}.cd.k span{background:var(--ink);border-color:var(--ink);color:#fff}
+@keyframes fl{50%{transform:translateY(-9px)}}
+.hi{position:absolute;left:calc(50% + 165px);top:46%;z-index:2;padding:10px 18px;background:#fff;border:2px solid var(--ink);border-radius:14px;box-shadow:4px 4px 0 var(--ink);font-weight:600;letter-spacing:-.02em}
+/* manifesto */
+.mf{border-top:1px solid var(--ln);padding:12vh var(--g)}.mf h2{font-size:clamp(40px,8.4vw,140px);padding-block:.1em}.mf.pinned{height:100svh;display:grid;align-content:center;padding-block:0}.mf.pinned h2{grid-area:1/1;overflow:hidden}
+/* sections */
+.wk,.ab,.ap,.ex{padding:clamp(70px,10vw,150px) var(--g) 0}.wh{display:flex;justify-content:space-between;align-items:end;padding-top:24px;margin-bottom:clamp(36px,5vw,72px)}.wh h2{font-size:clamp(48px,9vw,150px)}
+.pj{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--g);align-items:center;margin-bottom:clamp(56px,8vw,120px);perspective:1400px}
+.vz{grid-column:1/8;aspect-ratio:4/3;position:relative;overflow:hidden;display:grid;place-items:center;background:radial-gradient(120% 90% at 20% 0,#dce8ff,var(--tint) 60%)}.pf{grid-column:9/13}.pj.r .vz{grid-column:6/13;order:2}.pj.r .pf{grid-column:1/5;order:1}
+.pf h3{display:block;font-size:clamp(30px,3.6vw,56px);line-height:1.05;margin:8px 0 14px}.pf p{margin-bottom:14px}.pf .st{color:var(--ac);font-weight:500;font-size:14px}.pf .st:hover{text-decoration:underline}
+.api{display:grid;gap:10px;font:500 clamp(11px,1.5vw,16px) 'JetBrains Mono',monospace}.api b{display:inline-block;padding:2px 8px;margin-right:10px;background:var(--ink);color:#fff;font-size:.8em}.api b.g{background:var(--ac)}.flow{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;padding:16px;font-weight:600}.flow span{background:#fff;padding:10px 16px}.gl{font:700 clamp(90px,16vw,230px)/1 'Inter Tight';letter-spacing:-.06em}
+/* tema lab: blueprint */
+.vz{padding:clamp(16px,3vw,40px);background:linear-gradient(rgba(37,99,235,.09) 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,rgba(37,99,235,.09) 1px,transparent 1px) 0 0/28px 28px,radial-gradient(120% 90% at 20% 0,#dce8ff,var(--tint) 60%)}
+.vz:before,.vz:after{content:"";position:absolute;width:14px;height:14px;border:2px solid var(--ac);opacity:.7}.vz:before{left:12px;top:12px;border-right:0;border-bottom:0}.vz:after{right:12px;bottom:12px;border-left:0;border-top:0}
+.vz>*{position:relative;width:100%}
+.cap{position:absolute;left:18px;bottom:12px;width:auto;font:500 11px 'JetBrains Mono',monospace;color:var(--ac)}
+.sch{display:grid;grid-template-columns:auto repeat(5,1fr);gap:6px;font:500 clamp(10px,1.2vw,13px) 'JetBrains Mono',monospace}
+.sch span{padding:6px 4px;text-align:center;background:rgba(255,255,255,.75);border:1px solid var(--ln);border-radius:6px;min-height:clamp(28px,4.6vw,52px);display:grid;place-items:center}
+.sch .h{background:none;border:0;color:var(--mut);min-height:0}.sch .on{background:var(--ac);border-color:var(--ac);color:#fff}.sch .k{background:var(--ink);border-color:var(--ink);color:#fff}
+.plan{display:grid;grid-template-columns:repeat(5,1fr);border:2px solid var(--ink);background:rgba(255,255,255,.6);font:500 clamp(10px,1.3vw,13px) 'JetBrains Mono',monospace}
+.plan span{aspect-ratio:1.15;display:grid;place-items:center;border:1px solid rgba(17,17,17,.35);margin:-1px 0 0 -1px;transition:background .3s,color .3s}.plan span:hover,.plan .on{background:var(--ac);color:#fff}
+.plan .cr{grid-column:1/-1;aspect-ratio:auto;height:28px;color:var(--mut);background:repeating-linear-gradient(90deg,transparent 0 10px,rgba(37,99,235,.18) 10px 11px)}
+.slip{max-width:400px;margin-inline:auto;background:#fff;border:1px solid var(--ln);border-radius:14px;padding:clamp(14px,2vw,24px);display:grid;gap:10px;box-shadow:0 24px 50px -22px rgba(37,99,235,.5)}
+.slip small{color:var(--mut);font-size:12px}.slip .f{height:30px;border:1px solid var(--ln);border-radius:8px;padding:4px 10px;font-size:13px;color:var(--mut)}
+.slip .ck{display:flex;gap:10px;align-items:center;font-size:14px}.slip .ck:before{content:"";width:16px;height:16px;border:1.5px solid var(--ink);border-radius:4px;flex:none}.slip .ck.on:before{background:var(--ac);border-color:var(--ac);box-shadow:inset 0 0 0 3px #fff}
+.slip .va{margin-top:4px;padding:10px 12px;background:var(--ink);color:#fff;border-radius:10px;font:500 13px 'JetBrains Mono',monospace;display:flex;justify-content:space-between;gap:8px}
+.trk{max-width:400px;margin-inline:auto;list-style:none;padding:0}
+.trk li{display:flex;gap:14px;align-items:center;padding:8px 0;font-size:15px;position:relative;color:var(--mut)}
+.trk li:before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--ac);background:#fff;flex:none;z-index:1}
+.trk li:after{content:"";position:absolute;left:6px;top:calc(50% + 7px);height:100%;width:2px;background:var(--ac);opacity:.35}.trk li:last-child:after{display:none}
+.trk li.d{color:var(--ink)}.trk li.d:before{background:var(--ac)}.trk li.a{color:var(--ink);font-weight:600}.trk li.a:before{box-shadow:0 0 0 5px rgba(37,99,235,.2);animation:pu 1.8s infinite}
+.trk em{margin-left:auto;font:500 12px 'JetBrains Mono',monospace;font-style:normal}@keyframes pu{50%{box-shadow:0 0 0 9px rgba(37,99,235,0)}}
+.stage:before{content:"";position:absolute;inset:0;background:linear-gradient(var(--ln) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,var(--ln) 1px,transparent 1px) 0 0/40px 40px;opacity:.6;-webkit-mask-image:radial-gradient(closest-side,#000 35%,transparent);mask-image:radial-gradient(closest-side,#000 35%,transparent)}
+.stage:after{content:"";position:absolute;left:0;right:0;bottom:-14px;height:10px;opacity:.4;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 12px) 0 100%/100% 5px no-repeat,repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 60px) 0 100%/100% 10px no-repeat}
+.as{position:relative}.as:before{content:"";position:absolute;left:0;top:-6px;width:11px;height:11px;border-radius:50%;background:var(--ac)}
+.as .tg{display:inline-block;margin-top:12px;font:500 12px 'JetBrains Mono',monospace;background:var(--tint);color:var(--ac);padding:3px 8px;border-radius:5px}
+@media (max-width:860px){.vz{aspect-ratio:auto;min-height:300px}}
+/* about */
+.ab{border-top:1px solid var(--ln)}.ab .big{font-size:clamp(28px,4.4vw,68px);max-width:19em;line-height:1.05}.ab .lead{max-width:36em;margin-top:20px}
+.sh{display:flex;justify-content:space-between;align-items:end;padding-top:20px;margin:clamp(48px,6vw,88px) 0 24px}.sh h3{font-size:clamp(28px,3vw,44px)}
+.edu{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;perspective:1200px}.ec{display:flex;flex-direction:column;gap:6px;padding:28px;background:var(--tint);border:1px solid #d6e2fb;border-radius:20px;min-height:260px}.ec h4{font-size:24px;line-height:1.1;margin-top:6px}.ec p{font-size:15px;color:#3d4350}.big2{margin-top:auto;font:600 clamp(56px,6vw,88px)/1 'Inter Tight';letter-spacing:-.05em;color:var(--ac)}.big2 small{display:block;font:400 13px 'Inter Tight';letter-spacing:0;color:var(--mut);margin-top:4px}
+.org{display:grid;gap:14px;perspective:1200px}.oc{display:grid;grid-template-columns:1.1fr 1.3fr auto;gap:var(--g);align-items:center;padding:30px 36px;background:var(--ink);color:#fff;border-radius:4px 48px 4px 48px}.oc h4{font-size:clamp(22px,2.4vw,34px);margin-top:6px}.oc .sm{color:#9aa0aa}.oc p{color:#cfd3da;font-size:16px}.os{display:grid;grid-template-columns:auto auto;gap:0 10px;align-items:baseline;justify-content:end}.os b{font:600 clamp(32px,3.6vw,52px)/1.1 'Inter Tight';letter-spacing:-.04em;text-align:right}.os span{color:#9aa0aa;font-size:13px}
+/* alur */
+.ag{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--g) clamp(24px,4vw,64px);perspective:1200px}.as{border-top:1px solid var(--ink);padding:18px 0 8px}.as .no{color:var(--ac);font-weight:500;font-size:14px}.as h3{font-size:clamp(22px,2vw,30px);margin:14px 0 10px;line-height:1.1}.as p{color:#3d4350;font-size:16px;line-height:1.5}
+/* info rows */
+.xr{display:grid;grid-template-columns:2fr 4fr 4fr;gap:var(--g);padding:32px 0}.xr h3{font-size:clamp(24px,2.8vw,42px);transition:transform .6s var(--e),color .4s}.xr:hover h3{transform:translateX(14px);color:var(--ac)}.xr .sm.t{margin-top:12px}.xr a.sm{color:var(--ac);font-weight:500}
+/* footer */
+.ct{background:var(--ink);color:#fff;border-radius:48px 48px 0 0;padding:clamp(80px,11vw,160px) var(--g) 28px;margin-top:clamp(70px,10vw,150px)}.ct h2{font-size:clamp(44px,9vw,150px)}.ct .sm{color:#9aa0aa}
+.em{display:inline-block;margin:5vw 0 32px;font:600 clamp(26px,4.8vw,72px)/1.1 'Inter Tight';letter-spacing:-.04em;background:linear-gradient(var(--ac),var(--ac)) 0 100%/100% 2px no-repeat;transition:background-size .6s var(--e),color .4s}.em:hover{background-size:100% 100%}
+.ct .bt{background:#fff;border-color:#fff;color:var(--ink)}.ct .bt.o{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}.ct .bt:hover{background:var(--ac);border-color:var(--ac);color:#fff}.lk{display:flex;gap:10px;flex-wrap:wrap}
+.bb{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10vw;padding-top:22px;border-top:1px solid rgba(255,255,255,.15)}
+@media (max-width:980px){.edu,.ag{grid-template-columns:1fr 1fr}.oc{grid-template-columns:1fr}.os{justify-content:start}.os b{text-align:left}}
+@media (max-width:860px){.nv nav{display:none}.bg{display:block}
+.stage{height:430px}.ph{width:210px;height:262px;left:calc(50% - 105px)}.kp{width:150px;padding:12px}.hi,.cd:not(.mb){display:none}.cd{left:var(--ml);top:var(--mt)}.cd span{font-size:11px;padding:5px 9px}
+.pj .vz,.pj.r .vz{grid-column:1/-1;order:0}.pj .pf,.pj.r .pf{grid-column:1/-1;order:1}
+.xr{grid-template-columns:1fr;gap:6px}.edu,.ag{grid-template-columns:1fr}.ec{min-height:0}.ct{border-radius:28px 28px 0 0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}#ld{display:none}}
+</style></head><body>
+<div id="ld" aria-hidden="true"><span>memuat sipram…</span><b id="lc">0</b></div>
+<a class="sm" href="#layanan" style="position:absolute;left:-999px">Lewati ke konten</a>
+<header class="nv"><a href="#top">SIPRAM</a><nav aria-label="Utama"><a href="https://sipram-teknik.unkris.ac.id/panduan">Panduan</a><a href="https://sipram-teknik.unkris.ac.id/jadwal">Jadwal</a><a href="https://sipram-teknik.unkris.ac.id/laboratorium">Laboratorium</a><a href="https://sipram-teknik.unkris.ac.id/galeri">Galeri</a><a href="https://sipram-teknik.unkris.ac.id/registrasi">Registrasi</a><a href="https://sipram-teknik.unkris.ac.id/cek-status">Cek Status</a></nav><button class="bg" id="bg" aria-expanded="false" aria-controls="mm">Menu</button></header>
+<div id="mm"><a href="https://sipram-teknik.unkris.ac.id/panduan">Panduan</a><a href="https://sipram-teknik.unkris.ac.id/jadwal">Jadwal</a><a href="https://sipram-teknik.unkris.ac.id/laboratorium">Laboratorium</a><a href="https://sipram-teknik.unkris.ac.id/galeri">Galeri</a><a href="https://sipram-teknik.unkris.ac.id/registrasi">Registrasi</a><a href="https://sipram-teknik.unkris.ac.id/cek-status">Cek Status</a></div>
+<main>
+<section class="hero" id="top"><div class="hm sm"><span>Fakultas Teknik</span><span>Universitas Krisnadwipayana</span><span>GET /praktikum · 200 OK</span></div>
+<h1 class="nm" aria-label="Sistem Informasi Praktikum"><span class="l" aria-hidden="true"><i>Sistem Informasi Praktikum</i></span></h1>
+<p class="sub">Registrasi, jadwal, pembayaran, dan sertifikasi praktikum Fakultas Teknik, terintegrasi dalam satu sistem.</p>
+<div class="cta"><a class="bt" href="https://sipram-teknik.unkris.ac.id/registrasi">Registrasi sekarang</a><a class="bt o" href="https://sipram-teknik.unkris.ac.id/jadwal">Lihat jadwal</a></div>
+<div class="stage">
+<div class="cd" style="--l:3%;--t:10%;--ml:2%;--mt:2%"><span>POST /registrasi</span></div>
+<div class="cd b mb" style="--l:15%;--t:30%;--ml:56%;--mt:8%"><span style="animation-delay:-2s">200 OK</span></div>
+<div class="cd mb" style="--l:2%;--t:50%;--ml:4%;--mt:20%"><span style="animation-delay:-4s">VA BNI · lunas</span></div>
+<div class="cd k" style="--l:12%;--t:70%"><span style="animation-delay:-1s">cetak kartu praktikum</span></div>
+<div class="cd" style="--l:22%;--t:3%"><span style="animation-delay:-3s">SIMAK</span></div>
+<div class="cd mb" style="--l:72%;--t:8%;--ml:50%;--mt:24%"><span style="animation-delay:-5s">Kalab ✓ Dekanat ✓</span></div>
+<div class="cd b" style="--l:78%;--t:28%"><span style="animation-delay:-2.5s">GET /cek-status</span></div>
+<div class="cd" style="--l:68%;--t:66%"><span style="animation-delay:-1.5s">{ "kartu": "siap cetak" }</span></div>
+<div class="cd mb k" style="--l:80%;--t:50%;--ml:10%;--mt:30%"><span style="animation-delay:-3.5s">52 praktikum</span></div>
+<div class="cd" style="--l:84%;--t:80%"><span style="animation-delay:-4.5s">sertifikat.pdf</span></div>
+<div class="cd" style="--l:1%;--t:84%"><span style="animation-delay:-.5s">10 laboratorium</span></div>
+<div class="ph"><div class="kp"><small>Kartu Praktikum</small><b>Terdaftar</b><i></i><i></i><i></i><span>LUNAS</span></div></div>
+<div class="hi">Mulai dari sini</div>
+</div></section>
+
+<section class="mf" aria-label="Cara kerja"><h2><span class="mk"><span>Daftar praktikum.</span></span></h2><h2><span class="mk"><span>Bayar lewat VA BNI.</span></span></h2><h2><span class="mk"><span>Nilai diproses di SIMAK.</span></span></h2><h2><span class="mk"><span>Cetak sertifikat.</span></span></h2></section>
+
+<section class="wk" id="layanan"><div class="wh" data-ln><h2 data-w>Layanan</h2><span class="sm">04 layanan</span></div>
+<article class="pj"><div class="vz"><div class="slip"><small>Formulir praktikum</small><div class="f">Nama mahasiswa</div><div class="ck on">Mata praktikum 1</div><div class="ck on">Mata praktikum 2</div><div class="ck">Mata praktikum 3</div><div class="va"><span>VA BNI</span><span>8xxx 0000 1234</span></div></div><span class="cap">form registrasi · ilustrasi</span></div><div class="pf"><span class="sm">01 · Mahasiswa</span><h3>Registrasi</h3><p>Isi data dan pilih mata praktikum, lalu bayar lewat Virtual Account BNI. Kartu Praktikum bisa dicetak setelah pembayaran berhasil.</p><a class="st" href="https://sipram-teknik.unkris.ac.id/registrasi">Daftar sekarang →</a></div></article>
+<article class="pj r"><div class="vz"><div class="sch" id="sch"></div><span class="cap">jadwal praktikum · 52 mata kuliah</span></div><div class="pf"><span class="sm">02 · Semua program studi</span><h3>Jadwal</h3><p>Lihat jadwal sebelum mendaftar. Tersedia untuk 52 mata kuliah praktikum di 8 program studi.</p><a class="st" href="https://sipram-teknik.unkris.ac.id/jadwal">Buka jadwal →</a></div></article>
+<article class="pj"><div class="vz"><div class="plan" id="plan"></div><span class="cap">denah laboratorium · 10 lab</span></div><div class="pf"><span class="sm">03 · Fakultas Teknik</span><h3>Laboratorium</h3><p>Kenali 10 laboratorium beserta praktikum yang dijalankan di dalamnya.</p><a class="st" href="https://sipram-teknik.unkris.ac.id/laboratorium">Lihat laboratorium →</a></div></article>
+<article class="pj r"><div class="vz"><ul class="trk"><li class="d">Registrasi<em>selesai</em></li><li class="d">Pembayaran<em>lunas</em></li><li class="d">Kartu praktikum<em>siap cetak</em></li><li class="a">Penilaian<em>diproses</em></li><li>Verifikasi<em>menunggu</em></li><li>Sertifikat<em>belum tersedia</em></li></ul><span class="cap">tracking status · ilustrasi</span></div><div class="pf"><span class="sm">04 · Setelah mendaftar</span><h3>Cek Status</h3><p>Pantau pembayaran, kartu praktikum, nilai, dan sertifikat kapan saja. Contoh tampilan di samping hanya ilustrasi.</p><a class="st" href="https://sipram-teknik.unkris.ac.id/cek-status">Cek status →</a></div></article></section>
+
+<section class="ab" id="tentang"><h2 class="big" data-w>Satu sistem untuk seluruh praktikum Fakultas Teknik, dari pendaftaran sampai sertifikat.</h2>
+<p class="lead sm">SIPRAM mengelola registrasi, jadwal, dan sertifikasi praktikum secara terintegrasi. Mahasiswa mendaftar dan membayar, lalu nilai diverifikasi Kepala Laboratorium dan Dekanat.</p>
+<div class="sh" data-ln><h3>Dalam angka</h3><span class="sm">Praktikum semester ini</span></div>
+<div class="edu">
+<article class="ec"><span class="sm">Praktikum</span><h4>Mata kuliah praktikum</h4><p>Dapat didaftar lewat SIPRAM.</p><div class="big2" data-n="52">0<small>mata kuliah</small></div></article>
+<article class="ec"><span class="sm">Laboratorium</span><h4>Laboratorium aktif</h4><p>Tempat praktikum dijalankan.</p><div class="big2" data-n="10">0<small>laboratorium</small></div></article>
+<article class="ec"><span class="sm">Akademik</span><h4>Program studi</h4><p>Fakultas Teknik Universitas Krisnadwipayana.</p><div class="big2" data-n="8">0<small>program studi</small></div></article></div>
+<div class="sh" data-ln><h3>Siapa mengerjakan apa</h3><span class="sm">Peran dalam alur</span></div>
+<div class="org">
+<article class="oc"><div><span class="sm">Peserta</span><h4>Mahasiswa</h4></div><p>Registrasi, pembayaran, mencetak Kartu Praktikum, dan mencetak sertifikat.</p><div class="os"><b>4</b><span>dari 6 langkah</span></div></article>
+<article class="oc"><div><span class="sm">Verifikator</span><h4>Kepala Laboratorium dan Dekanat</h4></div><p>Memverifikasi nilai praktikum yang diproses melalui SIMAK, secara berurutan.</p><div class="os"><b>2</b><span>tingkat verifikasi</span></div></article></div>
+</section>
+
+<section class="ap" id="alur"><div class="wh" data-ln><h2 data-w>Alur registrasi</h2><span class="sm">6 tahap</span></div><div class="ag" id="ag"></div></section>
+
+<section class="ex" id="info"><div class="wh" data-ln><h2 data-w>Informasi</h2><span class="sm">3 halaman</span></div>
+<article class="xr" data-ln><div class="sm">Untuk mahasiswa</div><div><h3>Panduan</h3></div><div><p>Langkah lengkap penggunaan SIPRAM untuk mahasiswa.</p><a class="sm t" href="https://sipram-teknik.unkris.ac.id/panduan">Baca panduan →</a></div></article>
+<article class="xr" data-ln><div class="sm">Kegiatan</div><div><h3>Galeri</h3></div><div><p>Dokumentasi kegiatan praktikum di laboratorium.</p><a class="sm t" href="https://sipram-teknik.unkris.ac.id/galeri">Lihat galeri →</a></div></article>
+<article class="xr" data-ln><div class="sm">Mengenal sistem</div><div><h3>Tentang</h3></div><div><p>Apa itu SIPRAM dan siapa yang menggunakannya.</p><a class="sm t" href="https://sipram-teknik.unkris.ac.id/tentang">Selengkapnya →</a></div></article></section>
+</main>
+<footer class="ct" id="kontak"><div class="sm">Registrasi</div><h2 data-w>Siap mendaftar praktikum?</h2><a class="em" href="https://sipram-teknik.unkris.ac.id/registrasi">Daftar sekarang</a>
+<div class="lk"><a class="bt" href="https://sipram-teknik.unkris.ac.id/registrasi">Registrasi</a><a class="bt o" href="https://sipram-teknik.unkris.ac.id/cek-status">Cek Status</a><a class="bt o" href="https://sipram-teknik.unkris.ac.id/jadwal">Jadwal</a></div>
+<div class="bb sm"><span>© 2026 SIPRAM v2 · Sistem Informasi Praktikum Fakultas Teknik</span><span>Fakultas Teknik · (021) 8479973</span><a href="#top">Kembali ke atas ↑</a></div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script><script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+<script>
+(function(){
+var $=function(s,c){return(c||document).querySelector(s)},$$=function(s,c){return[].slice.call((c||document).querySelectorAll(s))},rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+var ST=[['Registrasi','Mahasiswa mengisi data dan memilih mata praktikum.','/registrasi'],['Pembayaran','Pembayaran dilakukan melalui Virtual Account BNI.','VA BNI'],['Kartu Praktikum','Setelah pembayaran berhasil, cetak Kartu Praktikum sebagai bukti terdaftar.','kartu praktikum'],['Penilaian','Nilai praktikum diproses melalui SIMAK.','SIMAK'],['Verifikasi','Nilai diverifikasi Kepala Laboratorium, kemudian Dekanat.','Kalab → Dekanat'],['Sertifikat','Sertifikat dapat dicetak setelah seluruh proses dan ketentuan kelulusan terpenuhi.','sertifikat']];
+$('#ag').innerHTML=ST.map(function(s,i){return'<div class="as"><span class="no">0'+(i+1)+'</span><h3>'+s[0]+'</h3><p>'+s[1]+'</p><span class="tg">'+s[2]+'</span></div>'}).join('');
+$$('[data-w]').forEach(function(el){var t=el.textContent.trim();el.setAttribute('aria-label',t);el.innerHTML=t.split(/\s+/).map(function(w){return'<span class="w" aria-hidden="true"><i>'+w+'</i></span>'}).join(' ')});
+var sh='<span class="h"></span>'+['Sen','Sel','Rab','Kam','Jum'].map(function(d){return'<span class="h">'+d+'</span>'}).join(''),on=[0,3,6,9,11,13],kk=[2,8,14];
+for(var r=0;r<3;r++){sh+='<span class="h">S'+(r+1)+'</span>';for(var c=0;c<5;c++){var n=r*5+c,f=on.indexOf(n)>-1,g=kk.indexOf(n)>-1;sh+='<span class="'+(f?'on':g?'k':'')+'">'+(f||g?'P'+('0'+(n+1)).slice(-2):'')+'</span>'}}
+$('#sch').innerHTML=sh;
+var pl='';for(var i=1;i<=10;i++){pl+='<span class="'+(i===4?'on':'')+'">L'+('0'+i).slice(-2)+'</span>';if(i===5)pl+='<span class="cr">koridor</span>'}
+$('#plan').innerHTML=pl;
+var mm=$('#mm'),bg=$('#bg');bg.onclick=function(){var o=mm.classList.toggle('open');bg.setAttribute('aria-expanded',o);bg.textContent=o?'Tutup':'Menu'};
+var ld=$('#ld'),lc=$('#lc'),v=0,ok=false;addEventListener('load',function(){ok=true});
+(function t(){v=Math.min(100,v+(ok?6:Math.max(.4,(88-v)*.05)));lc.textContent=Math.round(v);if(v<100)requestAnimationFrame(t);else setTimeout(function(){ld.classList.add('done');go()},200)})();
+function count(el){var n=+el.dataset.n,s=performance.now(),tn=el.firstChild;(function f(x){var p=Math.min(1,(x-s)/1400);tn.textContent=Math.round(n*(1-Math.pow(1-p,4)));if(p<1)requestAnimationFrame(f)})(s)}
+function go(){
+ if(rm||!window.gsap||!window.ScrollTrigger||!window.Lenis){$$('[data-n]').forEach(function(e){e.firstChild.textContent=e.dataset.n});return}
+ gsap.registerPlugin(ScrollTrigger);
+ var L=new Lenis({lerp:.09});L.on('scroll',ScrollTrigger.update);gsap.ticker.add(function(t){L.raf(t*1000)});gsap.ticker.lagSmoothing(0);
+ $$('a[href^="#"]').forEach(function(a){a.addEventListener('click',function(e){var t=$(a.getAttribute('href'));if(!t)return;e.preventDefault();L.scrollTo(t,{offset:-60,duration:1.4})})});
+ /* hero entrance */
+ gsap.timeline({defaults:{ease:'expo.out'}}).from('.nm .l i',{yPercent:110,duration:1.4},.1).from('.hm>*,.sub,.cta',{opacity:0,y:10,stagger:.08,duration:1},.5).fromTo('.ph',{clipPath:'inset(100% 0% 0% 0%)'},{clipPath:'inset(0% 0% 0% 0%)',duration:1.4,ease:'power4.inOut'},.5).from('.cd',{opacity:0,scale:.6,y:14,duration:.8,ease:'back.out(1.7)',stagger:{each:.12,from:'random'}},1.2).from('.hi',{opacity:0,scale:.7,rotate:-6,duration:.7,ease:'back.out(2)'},2);
+ /* 3D hero: arch turns in space, chips drift at different depths */
+ gsap.to('.ph',{rotateY:-22,rotateX:12,y:-30,transformOrigin:'50% 100%',ease:'none',scrollTrigger:{trigger:'.stage',start:'top 55%',end:'bottom top',scrub:.6}});
+ $$('.cd').forEach(function(c,i){gsap.to(c,{y:-30*(i%4+1),ease:'none',scrollTrigger:{trigger:'.stage',start:'top 55%',end:'bottom top',scrub:.6}})});
+ /* manifesto: pinned, phrases flip through in 3D */
+ var mf=$('.mf'),ms=$$('.mf h2 .mk>span');mf.classList.add('pinned');gsap.set(ms,{yPercent:110,rotateX:-80,transformOrigin:'50% 100%'});
+ var mt=gsap.timeline({scrollTrigger:{trigger:mf,start:'top top',end:'+=240%',pin:true,scrub:.5}});
+ ms.forEach(function(s,i){mt.to(s,{yPercent:0,rotateX:0,duration:1,ease:'power3.out'}).to({},{duration:.6});if(i<ms.length-1)mt.to(s,{yPercent:-110,rotateX:80,transformOrigin:'50% 0%',duration:1,ease:'power3.in'}).set(s,{transformOrigin:'50% 100%'})});
+ /* reveals */
+ $$('[data-w]').forEach(function(el){gsap.from($$('i',el),{yPercent:110,rotate:4,duration:1.2,ease:'expo.out',stagger:.05,scrollTrigger:{trigger:el,start:'top 88%'}})});
+ $$('[data-ln]').forEach(function(el){gsap.fromTo(el,{'--s':0},{'--s':1,duration:1.4,ease:'expo.inOut',scrollTrigger:{trigger:el,start:'top 92%'}});if(!/\b(wh|sh)\b/.test(el.className))gsap.from(el.children,{opacity:0,y:14,duration:1,stagger:.08,ease:'expo.out',scrollTrigger:{trigger:el,start:'top 90%'}})});
+ $$('.vz').forEach(function(z,i){var r=z.parentNode.classList.contains('r');gsap.fromTo(z,{clipPath:'inset(100% 0% 0% 0%)',rotateY:r?24:-24,transformOrigin:r?'100% 50%':'0% 50%'},{clipPath:'inset(0% 0% 0% 0%)',rotateY:0,duration:1.5,ease:'power4.inOut',scrollTrigger:{trigger:z,start:'top 85%'}});gsap.from($('.pf',z.parentNode),{opacity:0,y:20,duration:1.1,delay:.3,ease:'expo.out',scrollTrigger:{trigger:z,start:'top 85%'}})});
+ $$('.as').forEach(function(a,i){gsap.from(a,{opacity:0,y:40,rotateX:-30,transformOrigin:'50% 100%',duration:1.1,delay:(i%3)*.1,ease:'expo.out',scrollTrigger:{trigger:a,start:'top 90%'}})});
+ $$('[data-n]').forEach(function(e){ScrollTrigger.create({trigger:e,start:'top 88%',once:true,onEnter:function(){count(e)}})});
+ /* cards enter and exit in 3D */
+ function io(sel,hid,vis,out,gap){$$(sel).forEach(function(el,i){gsap.set(el,hid);var d=gap?(i%3)*gap:0;
+  var show=function(){gsap.to(el,Object.assign({duration:1,ease:'expo.out',delay:d,overwrite:true},vis))};
+  ScrollTrigger.create({trigger:el,start:'top 88%',end:'bottom 12%',onEnter:show,onEnterBack:show,
+   onLeave:function(){gsap.to(el,Object.assign({duration:.6,ease:'power3.in',overwrite:true},out))},
+   onLeaveBack:function(){gsap.to(el,Object.assign({duration:.6,ease:'power3.in',overwrite:true},hid))}})})}
+ io('.ec',{opacity:0,y:70,rotateX:-28,scale:.94,transformOrigin:'50% 100%'},{opacity:1,y:0,rotateX:0,scale:1},{opacity:0,y:-50,rotateX:14,scale:.96},.12);
+ io('.oc',{opacity:0,x:160,rotateY:-18,transformOrigin:'0% 50%'},{opacity:1,x:0,rotateY:0,ease:'power4.out',duration:1.1},{opacity:0,x:-160,rotateY:18});
+ addEventListener('load',function(){ScrollTrigger.refresh()});
+}
+})();
+</script></body></html>

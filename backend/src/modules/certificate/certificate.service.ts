@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BlockchainService } from '../blockchain/blockchain.service';
+import { PqcService } from '../pqc/pqc.service';
 import { CertificateStatus } from '../../generated/prisma/enums';
 
 @Injectable()
@@ -8,6 +9,7 @@ export class CertificateService {
   constructor(
     private prisma: PrismaService,
     private blockchainService: BlockchainService,
+    private pqcService: PqcService,
   ) {}
 
   async issueCertificate(practicumId: string, userId: string) {
@@ -21,7 +23,6 @@ export class CertificateService {
     });
     if (!user) throw new NotFoundException('User not found');
 
-    // Find student's grade
     const grade = await this.prisma.grade.findFirst({
       where: {
         userId,
@@ -35,7 +36,6 @@ export class CertificateService {
     const metadataIpfsHash = `ipfs://bafybeicertificate${Date.now()}`;
     const metadataUrl = `https://gateway.pinata.cloud/ipfs/bafybeicertificate${Date.now()}`;
 
-    // Create DB certificate record
     const certificate = await this.prisma.certificate.upsert({
       where: {
         practicumId_userId: {
@@ -59,7 +59,20 @@ export class CertificateService {
       },
     });
 
-    return certificate;
+    const payload = JSON.stringify({
+      id: certificate.id,
+      practicumCode: practicum.code,
+      studentNim: user.nim || user.id,
+      finalScore: certificate.finalScore,
+      letterGrade: certificate.letterGrade,
+      status: certificate.status,
+    });
+    const pqcProof = await this.pqcService.signPayload(payload);
+
+    return {
+      ...certificate,
+      pqcProof,
+    };
   }
 
   async verifyCertificate(tokenId: string) {
@@ -71,6 +84,20 @@ export class CertificateService {
       },
     });
     if (!cert) throw new NotFoundException('Certificate not found');
-    return cert;
+
+    const payload = JSON.stringify({
+      id: cert.id,
+      practicumCode: cert.practicum.code,
+      studentNim: cert.student.nim || cert.student.id,
+      finalScore: cert.finalScore,
+      letterGrade: cert.letterGrade,
+      status: cert.status,
+    });
+    const pqcProof = await this.pqcService.signPayload(payload);
+
+    return {
+      ...cert,
+      pqcProof,
+    };
   }
 }

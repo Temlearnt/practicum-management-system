@@ -37,6 +37,7 @@ backend/prisma/generated/
 .DS_Store
 Thumbs.db
 
-# Temporary files
+# Temporary & local persistence files
 *.tmp
 *.temp
+.sipram-data/

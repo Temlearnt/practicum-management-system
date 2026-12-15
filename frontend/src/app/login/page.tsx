@@ -3,45 +3,272 @@
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck } from 'lucide-react';
-import { API_ROOT, readApiError } from '@/lib/api';
+import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck, Wallet } from 'lucide-react';
+import { getAddress } from 'viem';
+import { apiFetch, readApiError } from '@/lib/api';
+import { AuthUser, useAuth } from '@/components/AuthProvider';
 
-type AuthResult = { accessToken: string; refreshToken: string; user: { name: string; email: string; role: string } };
+type AuthResult = {
+  accessToken: string;
+  user: AuthUser;
+};
+
+interface Eip1193Provider {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+}
 
 export default function LoginPage() {
   const router = useRouter();
+  const { setSession } = useAuth();
+
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [siweBusy, setSiweBusy] = useState(false);
   const [error, setError] = useState('');
   const [form, setForm] = useState({ name: '', email: '', nim: '', password: '' });
 
   async function submit(event: FormEvent) {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      const endpoint = creating ? 'auth/register' : 'auth/login/email';
-      const payload = creating ? { ...form, role: 'MAHASISWA' } : { email: form.email, password: form.password };
-      const response = await fetch(`${API_ROOT}/${endpoint}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const endpoint = creating ? '/auth/register' : '/auth/login/email';
+      const payload = creating
+        ? { name: form.name, email: form.email, nim: form.nim, password: form.password }
+        : { email: form.email, password: form.password };
+
+      const response = await apiFetch(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
       if (!response.ok) throw new Error(await readApiError(response));
-      const result = await response.json() as AuthResult;
-      localStorage.setItem('sipram_access_token', result.accessToken);
-      localStorage.setItem('sipram_refresh_token', result.refreshToken);
-      localStorage.setItem('sipram_user', JSON.stringify(result.user));
-      router.push('/cek-status');
-    } catch (err) { setError(err instanceof Error ? err.message : 'Tidak dapat menghubungi server.'); }
-    finally { setBusy(false); }
+      const result = (await response.json()) as AuthResult;
+      setSession(result.user, result.accessToken);
+      router.push(result.user.role === 'MAHASISWA' ? '/cek-status' : '/portal');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Tidak dapat menghubungi server.');
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <div className="auth-page"><div className="auth-aside"><Link href="/" className="back-link"><ArrowLeft size={15} /> Kembali ke beranda</Link><div className="auth-aside-copy"><span className="eyebrow eyebrow-light">SIPRAM / PORTAL MAHASISWA</span><h1>Siapkan dirimu<br />untuk <span>praktik.</span></h1><p>Akses registrasi praktikum, jadwal sesi, status pendaftaran, dan sertifikatmu dari satu tempat.</p></div><div className="auth-aside-bottom"><ShieldCheck size={17} /><span>AKSES AKADEMIK YANG AMAN & TERINTEGRASI</span></div></div>
-    <div className="auth-main"><div className="auth-card"><div className="auth-icon"><LockKeyhole size={20} /></div><div className="eyebrow">{creating ? 'AKUN MAHASISWA' : 'SELAMAT DATANG KEMBALI'}</div><h2>{creating ? 'Buat akun SIPRAM' : 'Masuk ke akunmu'}</h2><p className="auth-description">{creating ? 'Lengkapi data berikut untuk membuat akun mahasiswa.' : 'Gunakan email dan kata sandi yang terdaftar.'}</p>
-      <form className="portal-form" onSubmit={submit}>
-        {creating && <><label>Nama lengkap<input required autoComplete="name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Nama sesuai identitas" /></label><label>NIM<input required autoComplete="off" value={form.nim} onChange={e => setForm({ ...form, nim: e.target.value })} placeholder="Nomor induk mahasiswa" /></label></>}
-        <label>Email<input required type="email" autoComplete="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} placeholder="nama@kampus.ac.id" /></label>
-        <label>Kata sandi<input required type="password" minLength={8} autoComplete={creating ? 'new-password' : 'current-password'} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Minimal 8 karakter" /></label>
-        {error && <div className="form-alert" role="alert">{error}</div>}
-        <button className="button button-primary form-submit" disabled={busy}>{busy ? 'Memproses…' : creating ? 'Buat akun' : 'Masuk'} <ArrowRight size={16} /></button>
-      </form>
-      <div className="auth-switch">{creating ? 'Sudah memiliki akun?' : 'Belum memiliki akun?'} <button onClick={() => { setCreating(!creating); setError(''); }}>{creating ? 'Masuk' : 'Buat akun'}</button></div>
-      <div className="auth-footnote">Dengan masuk, kamu dapat melihat jadwal dan status pendaftaran yang terhubung ke akunmu.</div>
-      <Link className="auth-alt-link" href="/sertifikat">Ingin memeriksa sertifikat publik? <span>Cek sertifikat <ArrowRight size={13} /></span></Link>
-    </div></div></div>;
+  async function handleSiweLogin() {
+    setSiweBusy(true);
+    setError('');
+    try {
+      const ethereum = (window as unknown as { ethereum?: Eip1193Provider }).ethereum;
+      if (!ethereum) {
+        throw new Error(
+          'Wallet Ethereum (MetaMask/Rabby) tidak terdeteksi di browser Anda.',
+        );
+      }
+
+      const accounts = (await ethereum.request({
+        method: 'eth_requestAccounts',
+      })) as string[];
+      if (!accounts?.[0]) {
+        throw new Error('Tidak ada akun wallet yang dipilih.');
+      }
+
+      const activeAddress = getAddress(accounts[0]);
+      const chainHex = (await ethereum.request({ method: 'eth_chainId' })) as string;
+      const chainId = Number.parseInt(chainHex || '0x13882', 16) || 80002;
+
+      const nonceRes = await apiFetch(
+        `/auth/siwe/nonce?address=${encodeURIComponent(activeAddress)}`,
+      );
+      if (!nonceRes.ok) throw new Error(await readApiError(nonceRes));
+      const { nonce } = (await nonceRes.json()) as { nonce: string };
+
+      const issuedAt = new Date().toISOString();
+      const prepared = [
+        `${window.location.host} wants you to sign in with your Ethereum account:`,
+        activeAddress,
+        '',
+        'Masuk ke SIPRAM Fakultas Teknik UNKRIS dengan tanda tangan Web3.',
+        '',
+        `URI: ${window.location.origin}`,
+        'Version: 1',
+        `Chain ID: ${chainId}`,
+        `Nonce: ${nonce}`,
+        `Issued At: ${issuedAt}`,
+      ].join('\n');
+      const signature = (await ethereum.request({
+        method: 'personal_sign',
+        params: [prepared, activeAddress],
+      })) as string;
+
+      const verifyRes = await apiFetch('/auth/siwe/verify', {
+        method: 'POST',
+        body: JSON.stringify({ message: prepared, signature }),
+      });
+      if (!verifyRes.ok) throw new Error(await readApiError(verifyRes));
+
+      const result = (await verifyRes.json()) as AuthResult;
+      setSession(result.user, result.accessToken);
+      router.push(result.user.role === 'MAHASISWA' ? '/cek-status' : '/portal');
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Pastikan ekstensi wallet Web3 (MetaMask/Rabby) terpasang dan aktif.',
+      );
+    } finally {
+      setSiweBusy(false);
+    }
+  }
+
+  return (
+    <div className="auth-page">
+      <div className="auth-aside">
+        <Link href="/" className="back-link">
+          <ArrowLeft size={15} aria-hidden="true" /> Kembali ke beranda
+        </Link>
+        <div className="auth-aside-copy">
+          <div className="auth-aside-brand">
+            <img
+              src="/assets/sipram/LOGO_LAB_FT_640x480.png"
+              alt="Logo Laboratorium Fakultas Teknik UNKRIS"
+              referrerPolicy="no-referrer"
+            />
+            <span className="eyebrow eyebrow-light">Portal Terpadu Fakultas Teknik</span>
+          </div>
+          <h1>
+            Siapkan dirimu untuk <span>praktik.</span>
+          </h1>
+          <p>
+            Akses registrasi praktikum, pembayaran Virtual Account & QRIS, presensi QR, penilaian
+            berjenjang, dan sertifikat ML-DSA-87 + Blockchain dari satu portal.
+          </p>
+        </div>
+        <div className="auth-aside-bottom">
+          <ShieldCheck size={17} aria-hidden="true" />
+          <span>Sesi HttpOnly Terenkripsi · ML-DSA-87 & Polygon Amoy SBT</span>
+        </div>
+      </div>
+
+      <div className="auth-main">
+        <div className="auth-card">
+          <div className="auth-icon">
+            <LockKeyhole size={20} aria-hidden="true" />
+          </div>
+          <div className="eyebrow">
+            {creating ? 'Pendaftaran Akun Mahasiswa' : 'Masuk Portal Akademik'}
+          </div>
+          <h2>{creating ? 'Buat akun SIPRAM' : 'Masuk ke akunmu'}</h2>
+          <p className="auth-description">
+            {creating
+              ? 'Lengkapi data berikut untuk membuat akun mahasiswa baru.'
+              : 'Masuk sebagai Mahasiswa, Asisten Lab, Dosen, Kepala Lab, atau Dekanat.'}
+          </p>
+
+          <form className="portal-form" onSubmit={submit}>
+            {creating && (
+              <>
+                <label>
+                  Nama lengkap
+                  <input
+                    required
+                    autoComplete="name"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    placeholder="Nama sesuai identitas"
+                  />
+                </label>
+                <label>
+                  NIM
+                  <input
+                    required
+                    autoComplete="off"
+                    value={form.nim}
+                    onChange={(e) => setForm({ ...form, nim: e.target.value })}
+                    placeholder="Nomor induk mahasiswa"
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              Email
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                placeholder="nama@kampus.ac.id"
+              />
+            </label>
+            <label>
+              Kata sandi
+              <input
+                required
+                type="password"
+                minLength={8}
+                autoComplete={creating ? 'new-password' : 'current-password'}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Minimal 8 karakter"
+              />
+            </label>
+            {error && (
+              <div className="form-alert" role="alert">
+                {error}
+              </div>
+            )}
+            <button className="button button-primary form-submit" disabled={busy}>
+              <span>{busy ? 'Memproses…' : creating ? 'Buat akun' : 'Masuk'}</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </button>
+          </form>
+
+          {!creating && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => void handleSiweLogin()}
+                disabled={siweBusy}
+                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a] hover:bg-slate-100 disabled:opacity-60"
+              >
+                <Wallet size={16} className="text-[#e53b27]" aria-hidden="true" />
+                <span>
+                  {siweBusy ? 'Menunggu tanda tangan wallet…' : 'Masuk dengan Wallet Web3 (SIWE)'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          <div className="auth-switch">
+            {creating ? 'Sudah memiliki akun?' : 'Belum memiliki akun?'}{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setCreating(!creating);
+                setError('');
+              }}
+            >
+              {creating ? 'Masuk' : 'Buat akun mahasiswa'}
+            </button>
+          </div>
+
+          <div className="auth-footnote">
+            <strong className="block text-[#08243a]">Akun Pengujian Peran (Portal Kerja)</strong>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              Mahasiswa: <span className="mono-num">mahasiswa001@student.kampus.ac.id</span> ·
+              Asisten: <span className="mono-num">fajar.nugraha@kampus.ac.id</span> ·
+              Dosen: <span className="mono-num">andi.pratama@kampus.ac.id</span> ·
+              Kalab: <span className="mono-num">ratna.puspitasari@kampus.ac.id</span> ·
+              Dekanat: <span className="mono-num">dekanat@ft.unkris.ac.id</span>
+            </p>
+          </div>
+
+          <Link className="auth-alt-link" href="/sertifikat">
+            <span>Ingin memeriksa atau mengunggah file sertifikat?</span>
+            <span className="auth-alt-cta">
+              Cek sertifikat <ArrowRight size={13} aria-hidden="true" />
+            </span>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
 }

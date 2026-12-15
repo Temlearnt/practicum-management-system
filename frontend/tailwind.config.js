@@ -7,21 +7,26 @@ module.exports = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        display: ['var(--font-display)', 'var(--font-sans)', 'sans-serif'],
+        sans: ['var(--font-sans)', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
       colors: {
-        background: '#090D16',
-        card: '#111827',
-        border: '#1F2937',
+        background: '#08243a',
+        card: '#0f334f',
+        border: '#dfddd6',
         primary: {
-          50: '#EEF2FF',
-          100: '#E0E7FF',
-          500: '#6366F1',
-          600: '#4F46E5',
-          700: '#4338CA',
+          50: '#fff1ef',
+          100: '#ffd9d4',
+          500: '#e53b27',
+          600: '#c82e1c',
+          700: '#a62314',
         },
         accent: {
-          teal: '#14B8A6',
-          purple: '#A855F7',
-          amber: '#F59E0B',
+          navy: '#0a3d62',
+          cyan: '#7dd3fc',
+          ochre: '#b8861b',
         },
       },
     },

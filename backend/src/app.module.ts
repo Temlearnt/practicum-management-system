@@ -11,6 +11,7 @@ import { CertificateModule } from './modules/certificate/certificate.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { BlockchainModule } from './modules/blockchain/blockchain.module';
+import { PqcModule } from './modules/pqc/pqc.module';
 
 import * as path from 'path';
 
@@ -41,6 +42,7 @@ import * as path from 'path';
     // Core modules
     PrismaModule,
     BlockchainModule,
+    PqcModule,
 
     // Feature modules
     AuthModule,
