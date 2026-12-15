@@ -6,6 +6,7 @@ import {
   getAuthUser,
   getDb,
   MockPayment,
+  notifyUser,
   recordAudit,
   saveDb,
   settlePaymentRecord,
@@ -17,6 +18,7 @@ import {
   getMidtransTransactionStatus,
   isMidtransConfigured,
   mapMidtransStatus,
+  refundMidtransTransaction,
 } from '@/lib/midtrans';
 
 export async function GET(request: Request) {
@@ -26,6 +28,16 @@ export async function GET(request: Request) {
   }
 
   const db = getDb();
+  const now = Date.now();
+  let updated = false;
+  for (const p of db.payments) {
+    if (p.status === 'PENDING' && p.expiresAt && new Date(p.expiresAt).getTime() < now) {
+      p.status = 'EXPIRED';
+      updated = true;
+    }
+  }
+  if (updated) saveDb(db);
+
   const payments = db.payments
     .filter((p) => (user.role === 'MAHASISWA' ? p.userId === user.id : true))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -52,9 +64,76 @@ export async function POST(request: Request) {
     vaBank?: string;
     confirmPaymentId?: string;
     syncOrderId?: string;
+    refundPaymentId?: string;
+    refundReason?: string;
   } | null;
 
   const db = getDb();
+
+  // 0. Refund settled payment (KEPALA_LAB / DEKANAT)
+  if (body?.refundPaymentId) {
+    if (user.role !== 'KEPALA_LAB' && user.role !== 'DEKANAT') {
+      return NextResponse.json(
+        { message: 'Hanya Kepala Lab atau Dekanat yang dapat memproses refund' },
+        { status: 403 },
+      );
+    }
+    const payment = db.payments.find((p) => p.id === body.refundPaymentId);
+    if (!payment) {
+      return NextResponse.json({ message: 'Transaksi pembayaran tidak ditemukan' }, { status: 404 });
+    }
+    if (payment.status !== 'SUCCESS') {
+      return NextResponse.json(
+        { message: 'Hanya pembayaran berstatus lunas yang dapat di-refund' },
+        { status: 400 },
+      );
+    }
+    const reason = body.refundReason?.trim() || 'Pembatalan atau pengembalian biaya praktikum';
+    let liveRefund = false;
+    if (payment.provider === 'MIDTRANS' && isMidtransConfigured()) {
+      try {
+        await refundMidtransTransaction(payment.midtransOrderId, payment.amount, reason);
+        liveRefund = true;
+      } catch (err) {
+        return NextResponse.json(
+          {
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Gagal mengajukan refund ke Midtrans API',
+          },
+          { status: 502 },
+        );
+      }
+    }
+
+    payment.status = 'REFUNDED';
+    payment.refundReason = reason;
+    payment.refundedAt = new Date().toISOString();
+
+    const registration = db.registrations.find((r) => r.id === payment.registrationId);
+    if (registration && registration.status !== 'COMPLETED') {
+      registration.status = 'REFUNDED';
+    }
+
+    notifyUser(
+      payment.userId,
+      'Refund Pembayaran Diproses',
+      `Pengembalian dana Rp ${payment.amount.toLocaleString('id-ID')} (${payment.midtransOrderId}) telah diproses. Alasan: ${reason}`,
+      'PAYMENT',
+      '/cek-status',
+    );
+    recordAudit(
+      user,
+      'REFUND_MIDTRANS_PAYMENT',
+      'Payment',
+      payment.id,
+      `Refund ${payment.midtransOrderId} Rp ${payment.amount.toLocaleString('id-ID')} (${liveRefund ? 'Midtrans Live' : 'Sandbox'}) — ${reason}`,
+    );
+    saveDb(db);
+
+    return NextResponse.json({ payment, registration, liveRefund });
+  }
 
   // 1. Sync live transaction status from Midtrans API
   if (body?.syncOrderId) {
@@ -84,7 +163,7 @@ export async function POST(request: Request) {
       });
     }
 
-    if (mapped === 'FAILED' || mapped === 'EXPIRED') {
+    if (mapped === 'FAILED' || mapped === 'EXPIRED' || mapped === 'REFUNDED') {
       payment.status = mapped;
       saveDb(db);
     }
@@ -149,6 +228,13 @@ export async function POST(request: Request) {
       ? body.method
       : 'VIRTUAL_ACCOUNT';
   const requestedBank = body?.vaBank || 'BNI';
+
+  const nowMs = Date.now();
+  for (const p of db.payments) {
+    if (p.status === 'PENDING' && p.expiresAt && new Date(p.expiresAt).getTime() < nowMs) {
+      p.status = 'EXPIRED';
+    }
+  }
 
   const existingPending = db.payments.find(
     (p) =>

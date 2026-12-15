@@ -8,6 +8,7 @@ import {
   saveDb,
 } from '@/lib/mockDb';
 import { sha3Hex } from '@/lib/pqc';
+import { anchorCertificateOnPolygon, uploadJsonToIpfs } from '@/lib/web3Anchor';
 
 const MAX_CERT_BYTES = 5 * 1024 * 1024;
 const ALLOWED_DOC_MIME = new Set(['application/pdf', 'image/png', 'image/jpeg']);
@@ -31,7 +32,15 @@ export async function POST(request: Request) {
   const contentType = request.headers.get('content-type') || '';
   let practicumId = '';
   let userId = '';
-  let docMeta: { sha3Hash?: string; fileName?: string; mimeType?: string } | undefined;
+  let docMeta: {
+    sha3Hash?: string;
+    fileName?: string;
+    mimeType?: string;
+    metadataIpfsHash?: string;
+    metadataUrl?: string;
+    sbtTxHash?: string;
+    tokenId?: string;
+  } = {};
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await request.formData();
@@ -83,6 +92,33 @@ export async function POST(request: Request) {
     );
   }
 
+  const ipfsMeta = await uploadJsonToIpfs(
+    {
+      name: `Sertifikat ${practicum.name} — ${student.name}`,
+      practicumCode: practicum.code,
+      nim: student.nim || '-',
+      finalScore: grade.finalScore,
+      letterGrade: grade.letterGrade,
+      documentSha3Hash: docMeta.sha3Hash || null,
+      issuedAt: new Date().toISOString(),
+    },
+    `sipram-cert-${practicum.code}-${student.nim || userId}`,
+  );
+  const chainAnchor = await anchorCertificateOnPolygon({
+    recipientWallet: student.walletAddress,
+    tokenUri: ipfsMeta.ipfsUrl,
+    practicumId: practicum.code,
+    finalScore: grade.finalScore,
+  });
+
+  docMeta = {
+    ...docMeta,
+    metadataIpfsHash: ipfsMeta.ipfsHash,
+    metadataUrl: ipfsMeta.ipfsUrl,
+    sbtTxHash: chainAnchor.txHash,
+    tokenId: chainAnchor.tokenId,
+  };
+
   const certificate = issueOrUpdateCertificate(
     practicumId,
     userId,
@@ -102,9 +138,12 @@ export async function POST(request: Request) {
     'ISSUE_OR_SIGN_CERTIFICATE',
     'Certificate',
     certificate.id,
-    `Menerbitkan & menandatangani sertifikat ${certificate.id} (ML-DSA-87 · SHA3: ${certificate.documentSha3Hash.slice(0, 12)}…)`,
+    `Menerbitkan sertifikat ${certificate.id} (ML-DSA-87 · IPFS ${ipfsMeta.live ? 'Live' : 'Lokal'} · SBT ${chainAnchor.live ? 'Polygon Live' : 'Simulasi'} · SHA3: ${certificate.documentSha3Hash.slice(0, 12)}…)`,
   );
   saveDb(db);
 
-  return NextResponse.json(certificate, { status: 201 });
+  return NextResponse.json(
+    { ...certificate, web3Anchor: { ipfsLive: ipfsMeta.live, polygonLive: chainAnchor.live } },
+    { status: 201 },
+  );
 }

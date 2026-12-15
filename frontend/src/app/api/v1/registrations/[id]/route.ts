@@ -3,6 +3,7 @@ import {
   assertCsrfSafe,
   getAuthUser,
   getDb,
+  notifyUser,
   recordAudit,
   saveDb,
 } from '@/lib/mockDb';
@@ -44,6 +45,13 @@ export async function PATCH(
     registration.status = 'APPROVED';
     registration.approvedAt = new Date().toISOString();
     registration.approvedBy = user.id;
+    notifyUser(
+      registration.userId,
+      `Pendaftaran ${practicum?.code || ''} Disetujui`,
+      `Pendaftaran praktikum ${practicum?.name || ''} disetujui. Silakan selesaikan pembayaran melalui Midtrans di menu Cek Status.`,
+      'REGISTRATION',
+      '/cek-status',
+    );
     recordAudit(
       user,
       'APPROVE_REGISTRATION',
@@ -61,6 +69,13 @@ export async function PATCH(
     }
     registration.status = 'REJECTED';
     registration.rejectedReason = body.reason?.trim() || 'Prasyarat akademik belum terpenuhi';
+    notifyUser(
+      registration.userId,
+      `Pendaftaran ${practicum?.code || ''} Ditolak`,
+      `Alasan penolakan: ${registration.rejectedReason}`,
+      'REGISTRATION',
+      '/cek-status',
+    );
     recordAudit(
       user,
       'REJECT_REGISTRATION',

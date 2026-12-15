@@ -5,14 +5,23 @@ import Link from 'next/link';
 import {
   ArrowRight,
   Award,
+  Bell,
+  CalendarPlus,
   CheckCircle2,
   ClipboardCheck,
+  CreditCard,
+  Download,
+  FileSpreadsheet,
   FileUp,
   History,
+  KeyRound,
   PlusCircle,
   QrCode,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
@@ -26,7 +35,24 @@ type PracticumOption = {
   rumpun: string;
   fee: number;
   quota: number;
-  sessions?: Array<{ id: string; sessionNumber: number; title: string }>;
+  sessions?: Array<{
+    id: string;
+    practicumId: string;
+    sessionNumber: number;
+    title: string;
+    scheduledAt: string;
+    duration: number;
+    location: string;
+    isOnline: boolean;
+  }>;
+  modules?: Array<{
+    id: string;
+    sessionNumber: number;
+    title: string;
+    fileName: string;
+    sha3Hash: string;
+    ipfsHash: string;
+  }>;
   _count?: { registrations: number };
 };
 
@@ -80,6 +106,52 @@ type AuditLog = {
   createdAt: string;
 };
 
+type PaymentItem = {
+  id: string;
+  registrationId: string;
+  userId: string;
+  amount: number;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
+  method: string;
+  provider?: string;
+  midtransOrderId: string;
+  createdAt: string;
+  paidAt?: string;
+  refundReason?: string;
+};
+
+type ManagedUser = {
+  id: string;
+  name: string;
+  email: string;
+  nim?: string;
+  nip?: string;
+  role: 'KEPALA_LAB' | 'DEKANAT' | 'DOSEN' | 'ASISTEN_LAB' | 'MAHASISWA';
+  isActive: boolean;
+};
+
+type PendingReset = {
+  id: string;
+  userId: string;
+  email: string;
+  requestedAt: string;
+};
+
+type NotificationItem = {
+  id: string;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+};
+
+type SystemStatus = {
+  storage: { mode: string; ready: boolean };
+  pqc: { ready: boolean; signatureAlgorithm: string; kemAlgorithm: string };
+  midtrans: { configured: boolean; isProduction: boolean };
+  web3: { ipfsConfigured: boolean; polygonConfigured: boolean; polygonChainId: number };
+};
+
 export default function PortalPage() {
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -87,6 +159,12 @@ export default function PortalPage() {
   const [registrations, setRegistrations] = useState<StaffRegistration[]>([]);
   const [activeQRs, setActiveQRs] = useState<ActiveQR[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [payments, setPayments] = useState<PaymentItem[]>([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [pendingResets, setPendingResets] = useState<PendingReset[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -107,11 +185,23 @@ export default function PortalPage() {
     fee: '150000',
   });
 
+  const [newSes, setNewSes] = useState({
+    practicumId: '',
+    title: '',
+    scheduledAt: '',
+    location: 'Lab Terpadu · FT UNKRIS',
+    duration: '150',
+    isOnline: false,
+    meetingUrl: '',
+  });
+
   const [gradeDrafts, setGradeDrafts] = useState<
     Record<string, { pretest: string; report: string; exam: string }>
   >({});
 
   const [signFileMap, setSignFileMap] = useState<Record<string, File | null>>({});
+  const [resetPassMap, setResetPassMap] = useState<Record<string, string>>({});
+  const [pwForm, setPwForm] = useState({ oldPassword: '', newPassword: '' });
 
   const loadWorkspace = useCallback(async () => {
     if (!user) {
@@ -125,10 +215,12 @@ export default function PortalPage() {
     setLoading(true);
     setError('');
     try {
-      const [prkRes, regRes, attRes] = await Promise.all([
+      const [prkRes, regRes, attRes, notifRes, sysRes] = await Promise.all([
         apiFetch('/practicums'),
         apiFetch('/registrations'),
         apiFetch('/attendance'),
+        apiFetch('/notifications'),
+        apiFetch('/system/status'),
       ]);
 
       if (prkRes.ok) {
@@ -136,6 +228,7 @@ export default function PortalPage() {
         setPracticums(prkData);
         if (prkData[0]) {
           setModPracticumId((prev) => prev || prkData[0].id);
+          setNewSes((prev) => (prev.practicumId ? prev : { ...prev, practicumId: prkData[0].id }));
           const firstSession = prkData.flatMap((p) => p.sessions || [])[0];
           if (firstSession) setQrSessionId((prev) => prev || firstSession.id);
         }
@@ -160,10 +253,39 @@ export default function PortalPage() {
         setActiveQRs(attData.activeQRs || []);
       }
 
+      if (notifRes.ok) {
+        const notifData = (await notifRes.json()) as {
+          unreadCount?: number;
+          notifications?: NotificationItem[];
+        };
+        setNotifications(notifData.notifications || []);
+        setUnreadCount(notifData.unreadCount || 0);
+      }
+
+      if (sysRes.ok) {
+        setSystemStatus(await sysRes.json());
+      }
+
       if (['KEPALA_LAB', 'DEKANAT', 'DOSEN'].includes(user.role)) {
         const audRes = await apiFetch('/audit');
         if (audRes.ok) {
           setAuditLogs(await audRes.json());
+        }
+      }
+
+      if (['KEPALA_LAB', 'DEKANAT'].includes(user.role)) {
+        const [payRes, usrRes] = await Promise.all([apiFetch('/payments'), apiFetch('/users')]);
+        if (payRes.ok) {
+          const payData = (await payRes.json()) as { payments?: PaymentItem[] };
+          setPayments(payData.payments || []);
+        }
+        if (usrRes.ok) {
+          const usrData = (await usrRes.json()) as {
+            users?: ManagedUser[];
+            pendingResets?: PendingReset[];
+          };
+          setManagedUsers(usrData.users || []);
+          setPendingResets(usrData.pendingResets || []);
         }
       }
     } catch (err) {
@@ -379,6 +501,128 @@ export default function PortalPage() {
     }
   }
 
+  async function handleCreateSession(e: FormEvent) {
+    e.preventDefault();
+    if (!newSes.practicumId || !newSes.title.trim()) return;
+    setBusyKey('new-ses');
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch('/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          practicumId: newSes.practicumId,
+          title: newSes.title.trim(),
+          scheduledAt: newSes.scheduledAt || undefined,
+          location: newSes.location.trim(),
+          duration: Number(newSes.duration) || 150,
+          isOnline: newSes.isOnline,
+          meetingUrl: newSes.meetingUrl.trim() || undefined,
+        }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setNewSes({ ...newSes, title: '', meetingUrl: '' });
+      setNotice('Sesi praktikum baru berhasil ditambahkan ke jadwal.');
+      await loadWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menambah sesi praktikum.');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleDeleteSession(sessionId: string) {
+    setBusyKey(`del-ses-${sessionId}`);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch(`/sessions/${sessionId}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setNotice('Sesi praktikum berhasil dihapus dari jadwal.');
+      await loadWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus sesi.');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleRefundPayment(paymentId: string) {
+    setBusyKey(`ref-${paymentId}`);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch('/payments', {
+        method: 'POST',
+        body: JSON.stringify({
+          refundPaymentId: paymentId,
+          refundReason: 'Pengembalian dana biaya praktikum oleh Kepala Lab/Dekanat',
+        }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setNotice('Refund pembayaran berhasil diproses dan notifikasi dikirim ke mahasiswa.');
+      await loadWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memproses refund.');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleUpdateUser(
+    targetUserId: string,
+    patch: { role?: ManagedUser['role']; isActive?: boolean; resetPassword?: string },
+  ) {
+    setBusyKey(`usr-${targetUserId}`);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch('/users', {
+        method: 'PATCH',
+        body: JSON.stringify({ userId: targetUserId, ...patch }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      if (patch.resetPassword) {
+        setResetPassMap((prev) => ({ ...prev, [targetUserId]: '' }));
+      }
+      setNotice('Perubahan akun pengguna berhasil disimpan.');
+      await loadWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memperbarui akun pengguna.');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleChangeOwnPassword(e: FormEvent) {
+    e.preventDefault();
+    setBusyKey('own-pw');
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch('/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(pwForm),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setPwForm({ oldPassword: '', newPassword: '' });
+      setNotice('Kata sandi akun Anda berhasil diperbarui.');
+      await loadWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengubah kata sandi.');
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    await apiFetch('/notifications', {
+      method: 'PATCH',
+      body: JSON.stringify({ markAllRead: true }),
+    });
+    await loadWorkspace();
+  }
+
   if (authLoading || loading) {
     return (
       <div className="portal-subpage">
@@ -475,6 +719,83 @@ export default function PortalPage() {
       {notice && (
         <div className="form-success mb-5" role="status">
           {notice}
+        </div>
+      )}
+
+      {/* STATUS INTEGRASI & NOTIFIKASI STAF */}
+      {(systemStatus || notifications.length > 0) && (
+        <div className="mb-8 grid gap-6 lg:grid-cols-2">
+          {systemStatus && (
+            <section className="portal-card">
+              <div className="portal-card-title">
+                <span>Kesiapan Infrastruktur & Integrasi</span>
+                <ShieldCheck size={18} aria-hidden="true" />
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
+                <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+                  <span className="text-slate-500">Kriptografi PQC</span>
+                  <strong className="mt-0.5 block text-[#1f5c43]">
+                    {systemStatus.pqc.signatureAlgorithm} Aktif
+                  </strong>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+                  <span className="text-slate-500">Berkas Fisik Modul</span>
+                  <strong className="mt-0.5 block text-[#1f5c43]">Penyimpanan Server Aktif</strong>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+                  <span className="text-slate-500">Midtrans Gateway</span>
+                  <strong className="mt-0.5 block text-[#08243a]">
+                    {systemStatus.midtrans.configured
+                      ? systemStatus.midtrans.isProduction
+                        ? 'Production Live'
+                        : 'Sandbox Live'
+                      : 'Simulasi Sandbox Lokal'}
+                  </strong>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-2.5">
+                  <span className="text-slate-500">Polygon SBT & IPFS</span>
+                  <strong className="mt-0.5 block text-[#08243a]">
+                    {systemStatus.web3.polygonConfigured && systemStatus.web3.ipfsConfigured
+                      ? `Live Amoy (${systemStatus.web3.polygonChainId})`
+                      : 'Mode Anchor Deterministik'}
+                  </strong>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <section className="portal-card">
+            <div className="portal-card-title">
+              <span className="inline-flex items-center gap-2">
+                <Bell size={16} className="text-[#e53b27]" aria-hidden="true" />
+                Notifikasi Masuk {unreadCount > 0 ? `(${unreadCount} baru)` : ''}
+              </span>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void markAllNotificationsRead()}
+                  className="text-xs font-semibold text-[#e53b27] hover:underline"
+                >
+                  Tandai dibaca
+                </button>
+              )}
+            </div>
+            <div className="mt-3 divide-y divide-slate-100 text-xs">
+              {notifications.length === 0 ? (
+                <p className="py-3 text-slate-500">Belum ada notifikasi baru.</p>
+              ) : (
+                notifications.slice(0, 3).map((n) => (
+                  <div key={n.id} className="py-2">
+                    <strong className="text-[#08243a]">
+                      {!n.read && <span className="mr-1.5 text-[#e53b27]">●</span>}
+                      {n.title}
+                    </strong>
+                    <p className="text-slate-600">{n.message}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
         </div>
       )}
 
@@ -593,8 +914,103 @@ export default function PortalPage() {
                 <ArrowRight size={15} aria-hidden="true" />
               </button>
             </form>
+
+            {practicums.flatMap((p) => p.modules || []).length > 0 && (
+              <div className="mt-5 divide-y divide-slate-200 border-t border-slate-200 pt-3">
+                {practicums
+                  .flatMap((p) => (p.modules || []).map((m) => ({ ...m, code: p.code })))
+                  .slice(0, 4)
+                  .map((m) => (
+                    <div key={m.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <strong className="block truncate text-[#08243a]">
+                          {m.code} · {m.title}
+                        </strong>
+                        <span className="mono-num text-[11px] text-slate-500">{m.fileName}</span>
+                      </div>
+                      <a
+                        href={`/api/v1/modules/${encodeURIComponent(m.id)}/download`}
+                        download
+                        className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 px-2.5 py-1 font-semibold text-[#08243a] hover:border-[#08243a]"
+                      >
+                        <Download size={12} aria-hidden="true" /> Unduh
+                      </a>
+                    </div>
+                  ))}
+              </div>
+            )}
           </section>
         </div>
+      )}
+
+      {/* KELOLA SESI & JADWAL PRAKTIKUM */}
+      {['ASISTEN_LAB', 'DOSEN', 'KEPALA_LAB', 'DEKANAT'].includes(user.role) && (
+        <section className="portal-card mb-8">
+          <div className="portal-card-title">
+            <span>Kelola Sesi & Jadwal Praktikum</span>
+            <CalendarPlus size={18} aria-hidden="true" />
+          </div>
+          <form onSubmit={handleCreateSession} className="mt-4 grid gap-3 md:grid-cols-4">
+            <select
+              value={newSes.practicumId}
+              onChange={(e) => setNewSes({ ...newSes, practicumId: e.target.value })}
+              className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-[#08243a]"
+            >
+              {practicums.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name}
+                </option>
+              ))}
+            </select>
+            <input
+              required
+              value={newSes.title}
+              onChange={(e) => setNewSes({ ...newSes, title: e.target.value })}
+              placeholder="Judul Sesi Baru (mis. Sesi 3: Pengujian Load)"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs text-[#08243a]"
+            />
+            <input
+              value={newSes.location}
+              onChange={(e) => setNewSes({ ...newSes, location: e.target.value })}
+              placeholder="Ruang Lab / Lokasi"
+              className="h-10 rounded-lg border border-slate-300 px-3 text-xs text-[#08243a]"
+            />
+            <button
+              type="submit"
+              disabled={busyKey === 'new-ses'}
+              className="button button-primary h-10 justify-center text-xs"
+            >
+              <span>{busyKey === 'new-ses' ? 'Menyimpan…' : 'Tambah Sesi'}</span>
+              <PlusCircle size={14} aria-hidden="true" />
+            </button>
+          </form>
+
+          <div className="mt-4 divide-y divide-slate-100">
+            {allSessions.slice(0, 8).map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs">
+                <div>
+                  <span className="mono-num font-bold text-[#e53b27]">
+                    {s.practicumCode} · Sesi {s.sessionNumber}
+                  </span>{' '}
+                  <strong className="text-[#08243a]">{s.title}</strong>
+                  <span className="ml-2 text-slate-500">
+                    ({s.location} · {new Date(s.scheduledAt).toLocaleDateString('id-ID')})
+                  </span>
+                </div>
+                {['DOSEN', 'KEPALA_LAB', 'DEKANAT'].includes(user.role) && (
+                  <button
+                    type="button"
+                    disabled={busyKey === `del-ses-${s.id}`}
+                    onClick={() => void handleDeleteSession(s.id)}
+                    className="inline-flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100"
+                  >
+                    <Trash2 size={12} aria-hidden="true" /> Hapus
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* KEPALA LAB: PERSETUJUAN PENDAFTARAN & BUKA PRAKTIKUM BARU */}
@@ -728,7 +1144,17 @@ export default function PortalPage() {
         <section className="portal-card mb-8">
           <div className="portal-card-title">
             <span>Penilaian SIMAK, Verifikasi Berjenjang & Penerbitan Sertifikat PQC + SBT</span>
-            <Award size={18} aria-hidden="true" />
+            <div className="flex items-center gap-3">
+              <a
+                href="/api/v1/grades/export"
+                download
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+              >
+                <FileSpreadsheet size={14} aria-hidden="true" />
+                <span>Ekspor Rekap SIMAK (CSV)</span>
+              </a>
+              <Award size={18} aria-hidden="true" />
+            </div>
           </div>
           <div className="mt-4 divide-y divide-slate-200">
             {registrations
@@ -904,6 +1330,151 @@ export default function PortalPage() {
           </div>
         </section>
       )}
+
+      {/* TRANSAKSI MIDTRANS & REFUND (KEPALA LAB / DEKANAT) */}
+      {['KEPALA_LAB', 'DEKANAT'].includes(user.role) && payments.length > 0 && (
+        <section className="portal-card mb-8">
+          <div className="portal-card-title">
+            <span>Riwayat Pembayaran Midtrans & Pengembalian Dana (Refund)</span>
+            <CreditCard size={18} aria-hidden="true" />
+          </div>
+          <div className="mt-4 divide-y divide-slate-100">
+            {payments.slice(0, 10).map((pay) => (
+              <div key={pay.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+                <div>
+                  <span className="mono-num font-bold text-[#08243a]">{pay.midtransOrderId}</span>{' '}
+                  <span className="text-slate-500">
+                    ({pay.method} · Rp {pay.amount.toLocaleString('id-ID')})
+                  </span>
+                  <p className="text-slate-500">
+                    Status: <strong className="text-[#08243a]">{pay.status}</strong>
+                    {pay.refundReason ? ` · ${pay.refundReason}` : ''}
+                  </p>
+                </div>
+                {pay.status === 'SUCCESS' && (
+                  <button
+                    type="button"
+                    disabled={busyKey === `ref-${pay.id}`}
+                    onClick={() => void handleRefundPayment(pay.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    <RotateCcw size={13} aria-hidden="true" />
+                    <span>{busyKey === `ref-${pay.id}` ? 'Memproses…' : 'Refund Midtrans'}</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* KELOLA PENGGUNA, PERAN & RESET KATA SANDI */}
+      {['KEPALA_LAB', 'DEKANAT'].includes(user.role) && managedUsers.length > 0 && (
+        <section className="portal-card mb-8">
+          <div className="portal-card-title">
+            <span>Kelola Akun Pengguna, Peran & Permintaan Reset Sandi</span>
+            <Users size={18} aria-hidden="true" />
+          </div>
+          {pendingResets.length > 0 && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <strong>Permintaan Reset Sandi Menunggu ({pendingResets.length}):</strong>{' '}
+              {pendingResets.map((r) => r.email).join(', ')}
+            </div>
+          )}
+          <div className="mt-4 divide-y divide-slate-100">
+            {managedUsers.map((u) => (
+              <div key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-xs">
+                <div>
+                  <strong className="text-[#08243a]">{u.name}</strong>{' '}
+                  <span className="mono-num text-slate-500">({u.email})</span>
+                  <p className="text-slate-500">
+                    {u.nim ? `NIM ${u.nim} · ` : ''}Status:{' '}
+                    <strong className={u.isActive ? 'text-[#1f5c43]' : 'text-red-600'}>
+                      {u.isActive ? 'Aktif' : 'Nonaktif'}
+                    </strong>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={u.role}
+                    disabled={u.id === user.id || busyKey === `usr-${u.id}`}
+                    onChange={(e) =>
+                      void handleUpdateUser(u.id, { role: e.target.value as ManagedUser['role'] })
+                    }
+                    className="h-8 rounded border border-slate-300 bg-white px-2 text-xs"
+                  >
+                    <option value="MAHASISWA">MAHASISWA</option>
+                    <option value="ASISTEN_LAB">ASISTEN_LAB</option>
+                    <option value="DOSEN">DOSEN</option>
+                    <option value="KEPALA_LAB">KEPALA_LAB</option>
+                    <option value="DEKANAT">DEKANAT</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={u.id === user.id || busyKey === `usr-${u.id}`}
+                    onClick={() => void handleUpdateUser(u.id, { isActive: !u.isActive })}
+                    className="h-8 rounded border border-slate-300 px-2.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-50"
+                  >
+                    {u.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                  </button>
+                  <input
+                    type="password"
+                    minLength={8}
+                    value={resetPassMap[u.id] || ''}
+                    onChange={(e) => setResetPassMap({ ...resetPassMap, [u.id]: e.target.value })}
+                    placeholder="Sandi baru (min 8)"
+                    className="h-8 w-36 rounded border border-slate-300 px-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={(resetPassMap[u.id] || '').length < 8 || busyKey === `usr-${u.id}`}
+                    onClick={() =>
+                      void handleUpdateUser(u.id, { resetPassword: resetPassMap[u.id] })
+                    }
+                    className="h-8 rounded bg-[#08243a] px-2.5 text-xs font-semibold text-white hover:bg-[#e53b27] disabled:opacity-50"
+                  >
+                    Set Sandi
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* UBAH KATA SANDI AKUN SAYA */}
+      <section className="portal-card mb-8">
+        <div className="portal-card-title">
+          <span>Keamanan Akun — Ganti Kata Sandi</span>
+          <KeyRound size={18} aria-hidden="true" />
+        </div>
+        <form onSubmit={handleChangeOwnPassword} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <input
+            required
+            type="password"
+            value={pwForm.oldPassword}
+            onChange={(e) => setPwForm({ ...pwForm, oldPassword: e.target.value })}
+            placeholder="Kata sandi lama"
+            className="h-10 rounded-lg border border-slate-300 px-3 text-xs text-[#08243a]"
+          />
+          <input
+            required
+            type="password"
+            minLength={8}
+            value={pwForm.newPassword}
+            onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+            placeholder="Kata sandi baru (min. 8 karakter)"
+            className="h-10 rounded-lg border border-slate-300 px-3 text-xs text-[#08243a]"
+          />
+          <button
+            type="submit"
+            disabled={busyKey === 'own-pw'}
+            className="button button-primary h-10 justify-center text-xs"
+          >
+            <span>{busyKey === 'own-pw' ? 'Menyimpan…' : 'Simpan Kata Sandi Baru'}</span>
+          </button>
+        </form>
+      </section>
 
       {/* JEJAK AUDIT (KEPALA LAB / DEKANAT / DOSEN) */}
       {auditLogs.length > 0 && (

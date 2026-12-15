@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Award,
   BadgeCheck,
+  Bell,
   CheckCircle2,
   CircleAlert,
   ClipboardList,
@@ -40,6 +41,18 @@ type Payment = {
   snapToken?: string;
   snapRedirectUrl?: string;
   midtransOrderId: string;
+  expiresAt?: string;
+  refundReason?: string;
+};
+
+type NotificationItem = {
+  id: string;
+  title: string;
+  message: string;
+  category: string;
+  link?: string;
+  read: boolean;
+  createdAt: string;
 };
 
 type Grade = {
@@ -93,6 +106,7 @@ const statusLabel: Record<string, string> = {
   ACTIVE: 'Aktif mengikuti praktikum',
   REJECTED: 'Belum disetujui',
   CANCELLED: 'Dibatalkan',
+  REFUNDED: 'Dana Dikembalikan (Refund)',
   COMPLETED: 'Selesai',
 };
 
@@ -116,6 +130,8 @@ function isSafeHttpsUrl(url?: string): boolean {
 export default function StatusPage() {
   const { user, loading: authLoading } = useAuth();
   const [rows, setRows] = useState<Registration[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [midtransCfg, setMidtransCfg] = useState<MidtransConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
@@ -131,12 +147,23 @@ export default function StatusPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await apiFetch('/registrations/my');
+      const [response, notifRes] = await Promise.all([
+        apiFetch('/registrations/my'),
+        apiFetch('/notifications'),
+      ]);
       if (!response.ok) throw new Error(await readApiError(response));
       const data = (await response.json()) as Registration[];
       setRows(data);
       const mt = data.find((r) => r.midtrans)?.midtrans || null;
       setMidtransCfg(mt);
+      if (notifRes.ok) {
+        const notifData = (await notifRes.json()) as {
+          unreadCount?: number;
+          notifications?: NotificationItem[];
+        };
+        setNotifications(notifData.notifications || []);
+        setUnreadCount(notifData.unreadCount || 0);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Status belum dapat dimuat.');
     } finally {
@@ -269,6 +296,18 @@ export default function StatusPage() {
     }
   }
 
+  async function markNotificationRead(id?: string) {
+    try {
+      await apiFetch('/notifications', {
+        method: 'PATCH',
+        body: JSON.stringify(id ? { id } : { markAllRead: true }),
+      });
+      await load();
+    } catch {
+      // Ignore notification mark read transient failure
+    }
+  }
+
   return (
     <div className="portal-subpage">
       <div className="subpage-kicker no-print">SIPRAM · Cek Status & Midtrans</div>
@@ -291,6 +330,53 @@ export default function StatusPage() {
       {notice && (
         <div className="form-success no-print mb-5" role="status">
           {notice}
+        </div>
+      )}
+
+      {user && notifications.length > 0 && (
+        <div className="portal-card no-print mb-6">
+          <div className="portal-card-title">
+            <span className="inline-flex items-center gap-2">
+              <Bell size={16} className="text-[#e53b27]" aria-hidden="true" />
+              Notifikasi Terbaru {unreadCount > 0 ? `(${unreadCount} belum dibaca)` : ''}
+            </span>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={() => void markNotificationRead()}
+                className="text-xs font-semibold text-[#e53b27] hover:underline"
+              >
+                Tandai semua dibaca
+              </button>
+            )}
+          </div>
+          <div className="mt-3 divide-y divide-slate-100">
+            {notifications.slice(0, 4).map((n) => (
+              <div
+                key={n.id}
+                className={`flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs ${
+                  n.read ? 'opacity-70' : 'font-medium'
+                }`}
+              >
+                <div>
+                  <strong className="text-[#08243a]">
+                    {!n.read && <span className="mr-1.5 text-[#e53b27]">●</span>}
+                    {n.title}
+                  </strong>
+                  <p className="text-slate-600">{n.message}</p>
+                </div>
+                {!n.read && (
+                  <button
+                    type="button"
+                    onClick={() => void markNotificationRead(n.id)}
+                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-[#08243a] hover:border-[#08243a]"
+                  >
+                    Dibaca
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -464,6 +550,9 @@ export default function StatusPage() {
                                 {latestPayment.provider === 'MIDTRANS'
                                   ? 'Midtrans Live'
                                   : 'Simulasi Sandbox Lokal'}
+                                {latestPayment.expiresAt
+                                  ? ` · Kedaluwarsa ${new Date(latestPayment.expiresAt).toLocaleString('id-ID')}`
+                                  : ''}
                               </p>
                             </div>
                           </div>

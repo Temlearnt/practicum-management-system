@@ -80,6 +80,7 @@ export interface MockModule {
   fileName: string;
   mimeType: string;
   fileSize: number;
+  storageKey?: string;
   sha3Hash: string;
   ipfsHash: string;
   ipfsUrl: string;
@@ -121,6 +122,8 @@ export interface MockPayment {
   createdAt: string;
   paidAt?: string;
   expiresAt?: string;
+  refundReason?: string;
+  refundedAt?: string;
 }
 
 export interface MockAttendanceQR {
@@ -205,6 +208,26 @@ export interface MockSiweNonce {
   expiresAt: string;
 }
 
+export interface MockNotification {
+  id: string;
+  userId: string;
+  title: string;
+  message: string;
+  category: 'REGISTRATION' | 'PAYMENT' | 'GRADE' | 'CERTIFICATE' | 'ACCOUNT';
+  link?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface MockPasswordResetRequest {
+  id: string;
+  userId: string;
+  email: string;
+  requestedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
 export interface MockDatabase {
   users: MockUser[];
   practicums: MockPracticum[];
@@ -220,6 +243,8 @@ export interface MockDatabase {
   certificates: MockCertificate[];
   auditLogs: MockAuditLog[];
   siweNonces: MockSiweNonce[];
+  notifications: MockNotification[];
+  passwordResetRequests: MockPasswordResetRequest[];
 }
 
 export const SESSION_COOKIE_NAME = 'sipram_session';
@@ -958,6 +983,19 @@ function createSeededDb(): MockDatabase {
     certificates,
     auditLogs,
     siweNonces: [],
+    notifications: [
+      {
+        id: 'notif-001',
+        userId: 'usr-mhs-1',
+        title: 'Sertifikat & PQC Diterbitkan',
+        message: 'Sertifikat Praktikum Pemrograman Web (cert-web-001) telah disahkan Dekanat dan ditandatangani ML-DSA-87.',
+        category: 'CERTIFICATE',
+        link: '/verify/cert-web-001',
+        read: false,
+        createdAt: '2026-09-23T10:05:00+07:00',
+      },
+    ],
+    passwordResetRequests: [],
   };
 }
 
@@ -993,6 +1031,9 @@ export function getDb(): MockDatabase {
         const raw = fs.readFileSync(storagePath, 'utf8');
         const parsed = JSON.parse(raw) as MockDatabase;
         if (parsed && Array.isArray(parsed.users) && Array.isArray(parsed.certificates)) {
+          if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
+          if (!Array.isArray(parsed.passwordResetRequests)) parsed.passwordResetRequests = [];
+          if (!Array.isArray(parsed.siweNonces)) parsed.siweNonces = [];
           reSignSeededCertificatesIfEphemeral(parsed);
           globalForMock.__sipramMockDb = parsed;
           return globalForMock.__sipramMockDb;
@@ -1005,6 +1046,64 @@ export function getDb(): MockDatabase {
     saveDb(globalForMock.__sipramMockDb);
   }
   return globalForMock.__sipramMockDb;
+}
+
+function getUploadsBaseDir(): string {
+  const uploadsDir = path.resolve(process.cwd(), '.sipram-data', 'uploads');
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+  return uploadsDir;
+}
+
+export function saveUploadedFileSafe(buffer: Buffer, rawExt: string): string {
+  const safeExt = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'bin';
+  const storageKey = `${crypto.randomUUID()}.${safeExt}`;
+  const uploadsDir = getUploadsBaseDir();
+  const targetPath = path.resolve(uploadsDir, storageKey);
+  if (!targetPath.startsWith(uploadsDir + path.sep)) {
+    throw new Error('Invalid upload path boundary');
+  }
+  fs.writeFileSync(targetPath, buffer);
+  return storageKey;
+}
+
+export function readUploadedFileSafe(storageKey?: string): Buffer | null {
+  if (!storageKey || !/^[a-f0-9-]{36}\.[a-z0-9]{1,8}$/.test(storageKey)) {
+    return null;
+  }
+  const uploadsDir = getUploadsBaseDir();
+  const targetPath = path.resolve(uploadsDir, storageKey);
+  if (!targetPath.startsWith(uploadsDir + path.sep) || !fs.existsSync(targetPath)) {
+    return null;
+  }
+  return fs.readFileSync(targetPath);
+}
+
+export function notifyUser(
+  userId: string,
+  title: string,
+  message: string,
+  category: MockNotification['category'],
+  link?: string,
+) {
+  const db = getDb();
+  if (!Array.isArray(db.notifications)) {
+    db.notifications = [];
+  }
+  db.notifications.unshift({
+    id: `notif-${crypto.randomUUID().slice(0, 8)}`,
+    userId,
+    title,
+    message,
+    category,
+    link,
+    read: false,
+    createdAt: new Date().toISOString(),
+  });
+  if (db.notifications.length > 300) {
+    db.notifications.length = 300;
+  }
 }
 
 export function saveDb(db?: MockDatabase) {
@@ -1083,6 +1182,13 @@ export function settlePaymentRecord(
         `Pembayaran ${payment.method} (${payment.midtransOrderId}) Rp ${payment.amount.toLocaleString('id-ID')} lunas untuk ${student?.nim || payment.userId}. Kartu ${registration.cardNumber} diterbitkan.`,
       );
     }
+    notifyUser(
+      payment.userId,
+      'Pembayaran Lunas & Kartu Aktif',
+      `Pembayaran Rp ${payment.amount.toLocaleString('id-ID')} untuk ${practicum?.name || 'Praktikum'} telah lunas. Nomor Kartu Praktikum: ${registration.cardNumber}.`,
+      'PAYMENT',
+      '/cek-status',
+    );
     saveDb(db);
   }
 
@@ -1094,7 +1200,15 @@ export function issueOrUpdateCertificate(
   userId: string,
   finalScore: number,
   letterGrade: string,
-  docMeta?: { sha3Hash?: string; fileName?: string; mimeType?: string },
+  docMeta?: {
+    sha3Hash?: string;
+    fileName?: string;
+    mimeType?: string;
+    metadataIpfsHash?: string;
+    metadataUrl?: string;
+    sbtTxHash?: string;
+    tokenId?: string;
+  },
 ): MockCertificate {
   const db = getDb();
   const user = db.users.find((u) => u.id === userId)!;
@@ -1104,7 +1218,7 @@ export function issueOrUpdateCertificate(
   );
 
   const id = existing?.id || `cert-${practicum.code.toLowerCase()}-${user.nim || userId.slice(-4)}`;
-  const tokenId = existing?.tokenId || String(1001 + db.certificates.length);
+  const tokenId = docMeta?.tokenId || existing?.tokenId || String(1001 + db.certificates.length);
   const issuedAt = existing?.issuedAt || new Date().toISOString();
   const documentSha3Hash =
     docMeta?.sha3Hash ||
@@ -1121,8 +1235,10 @@ export function issueOrUpdateCertificate(
       letterGrade,
       issuedAt,
       status: 'VALID',
-      metadataIpfsHash: existing?.metadataIpfsHash || `QmCert${sha3Hex(id).slice(0, 20)}`,
+      metadataIpfsHash:
+        docMeta?.metadataIpfsHash || existing?.metadataIpfsHash || `QmCert${sha3Hex(id).slice(0, 20)}`,
       metadataUrl:
+        docMeta?.metadataUrl ||
         existing?.metadataUrl ||
         `https://gateway.pinata.cloud/ipfs/QmCert${sha3Hex(id).slice(0, 20)}`,
       documentSha3Hash,
@@ -1130,7 +1246,7 @@ export function issueOrUpdateCertificate(
       documentMimeType: docMeta?.mimeType || existing?.documentMimeType || 'application/pdf',
       sbtContractAddress: SBT_CONTRACT_ADDRESS,
       sbtChainId: SBT_CHAIN_ID,
-      sbtTxHash: existing?.sbtTxHash || `0x${sha3Hex(`tx:${id}:${issuedAt}`)}`,
+      sbtTxHash: docMeta?.sbtTxHash || existing?.sbtTxHash || `0x${sha3Hex(`tx:${id}:${issuedAt}`)}`,
     },
     user,
     practicum,
@@ -1142,6 +1258,13 @@ export function issueOrUpdateCertificate(
   } else {
     db.certificates.unshift(signed);
   }
+  notifyUser(
+    userId,
+    'Sertifikat Praktikum Terbit',
+    `Sertifikat ${practicum.name} (${id}) dengan nilai ${finalScore} (${letterGrade}) telah diterbitkan dan ditandatangani PQC ML-DSA-87.`,
+    'CERTIFICATE',
+    `/verify/${id}`,
+  );
   saveDb(db);
   return signed;
 }
@@ -1263,7 +1386,9 @@ export function sanitizeUser(user: MockUser) {
     email: user.email,
     nim: user.nim,
     nip: user.nip,
+    phoneNumber: user.phoneNumber,
     walletAddress: user.walletAddress,
     role: user.role,
+    isActive: user.isActive,
   };
 }

@@ -91,10 +91,13 @@ export function verifyMidtransWebhookSignature(params: {
 export function mapMidtransStatus(
   transactionStatus?: string,
   fraudStatus?: string,
-): 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' {
+): 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'REFUNDED' {
   if (transactionStatus === 'capture' || transactionStatus === 'settlement') {
     if (!fraudStatus || fraudStatus === 'accept') return 'SUCCESS';
     return 'PENDING';
+  }
+  if (transactionStatus === 'refund' || transactionStatus === 'partial_refund') {
+    return 'REFUNDED';
   }
   if (transactionStatus === 'expire') return 'EXPIRED';
   if (transactionStatus === 'deny' || transactionStatus === 'cancel' || transactionStatus === 'failure') {
@@ -288,5 +291,43 @@ export async function getMidtransTransactionStatus(orderId: string): Promise<{
     fraudStatus: data?.fraud_status,
     paymentType: data?.payment_type,
     statusCode: data?.status_code,
+  };
+}
+
+export async function refundMidtransTransaction(
+  orderId: string,
+  amount: number,
+  reason: string,
+): Promise<{ statusMessage?: string; refundKey?: string }> {
+  const response = await fetch(
+    `${getCoreApiBaseUrl()}/${encodeURIComponent(orderId)}/refund`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: getBasicAuthHeader(),
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        refund_key: `refund-${orderId}-${Date.now()}`,
+        amount: Math.round(amount),
+        reason: reason.slice(0, 120),
+      }),
+    },
+  );
+
+  const data = (await response.json().catch(() => null)) as {
+    status_code?: string;
+    status_message?: string;
+    refund_key?: string;
+  } | null;
+
+  if (!response.ok || (data?.status_code && data.status_code !== '200')) {
+    throw new Error(data?.status_message || `Refund Midtrans gagal (${response.status})`);
+  }
+
+  return {
+    statusMessage: data?.status_message,
+    refundKey: data?.refund_key,
   };
 }

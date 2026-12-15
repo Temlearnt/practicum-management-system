@@ -7,6 +7,7 @@ import {
   sealWithMlKem1024,
   verifyCertificatePqc,
 } from '@/lib/pqc';
+import { getWeb3IntegrationStatus, readCertificateOnPolygon } from '@/lib/web3Anchor';
 
 export async function GET(
   request: Request,
@@ -84,6 +85,8 @@ export async function GET(
   });
 
   const kemSealedPreview = sealWithMlKem1024(canonicalPayload);
+  const onChainResult = await readCertificateOnPolygon(cert.tokenId);
+  const web3Config = getWeb3IntegrationStatus();
 
   return NextResponse.json({
     ...cert,
@@ -97,6 +100,10 @@ export async function GET(
         }
       : null,
     qrCodeDataUrl,
+    web3Status: {
+      ...web3Config,
+      onChainRead: onChainResult,
+    },
     pqcVerification: {
       signatureValid: pqcVerification.valid,
       digestSha3Hex: pqcVerification.digestSha3Hex,

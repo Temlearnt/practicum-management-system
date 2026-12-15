@@ -22,16 +22,33 @@ export default function LoginPage() {
   const { setSession } = useAuth();
 
   const [creating, setCreating] = useState(false);
+  const [forgotMode, setForgotMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [siweBusy, setSiweBusy] = useState(false);
   const [error, setError] = useState('');
+  const [forgotNotice, setForgotNotice] = useState('');
   const [form, setForm] = useState({ name: '', email: '', nim: '', password: '' });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError('');
+    setForgotNotice('');
     try {
+      if (forgotMode) {
+        const res = await apiFetch('/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email: form.email }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(body?.message || 'Gagal mengirim permintaan reset sandi.');
+        setForgotNotice(
+          body?.message ||
+            'Jika akun terdaftar, permintaan reset sandi telah diteruskan ke Kepala Lab.',
+        );
+        return;
+      }
+
       const endpoint = creating ? '/auth/register' : '/auth/login/email';
       const payload = creating
         ? { name: form.name, email: form.email, nim: form.nim, password: form.password }
@@ -153,17 +170,25 @@ export default function LoginPage() {
             <LockKeyhole size={20} aria-hidden="true" />
           </div>
           <div className="eyebrow">
-            {creating ? 'Pendaftaran Akun Mahasiswa' : 'Masuk Portal Akademik'}
+            {forgotMode
+              ? 'Pemulihan Akses Akun'
+              : creating
+                ? 'Pendaftaran Akun Mahasiswa'
+                : 'Masuk Portal Akademik'}
           </div>
-          <h2>{creating ? 'Buat akun SIPRAM' : 'Masuk ke akunmu'}</h2>
+          <h2>
+            {forgotMode ? 'Lupa kata sandi?' : creating ? 'Buat akun SIPRAM' : 'Masuk ke akunmu'}
+          </h2>
           <p className="auth-description">
-            {creating
-              ? 'Lengkapi data berikut untuk membuat akun mahasiswa baru.'
-              : 'Masuk sebagai Mahasiswa, Asisten Lab, Dosen, Kepala Lab, atau Dekanat.'}
+            {forgotMode
+              ? 'Masukkan email kampus yang terdaftar. Permintaan reset sandi akan diteruskan ke Kepala Lab.'
+              : creating
+                ? 'Lengkapi data berikut untuk membuat akun mahasiswa baru.'
+                : 'Masuk sebagai Mahasiswa, Asisten Lab, Dosen, Kepala Lab, atau Dekanat.'}
           </p>
 
           <form className="portal-form" onSubmit={submit}>
-            {creating && (
+            {!forgotMode && creating && (
               <>
                 <label>
                   Nama lengkap
@@ -198,30 +223,45 @@ export default function LoginPage() {
                 placeholder="nama@kampus.ac.id"
               />
             </label>
-            <label>
-              Kata sandi
-              <input
-                required
-                type="password"
-                minLength={8}
-                autoComplete={creating ? 'new-password' : 'current-password'}
-                value={form.password}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Minimal 8 karakter"
-              />
-            </label>
+            {!forgotMode && (
+              <label>
+                Kata sandi
+                <input
+                  required
+                  type="password"
+                  minLength={8}
+                  autoComplete={creating ? 'new-password' : 'current-password'}
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Minimal 8 karakter"
+                />
+              </label>
+            )}
             {error && (
               <div className="form-alert" role="alert">
                 {error}
               </div>
             )}
+            {forgotNotice && (
+              <div className="form-success" role="status">
+                {forgotNotice}
+              </div>
+            )}
             <button className="button button-primary form-submit" disabled={busy}>
-              <span>{busy ? 'Memproses…' : creating ? 'Buat akun' : 'Masuk'}</span>
+              <span>
+                {busy
+                  ? 'Memproses…'
+                  : forgotMode
+                    ? 'Ajukan Reset Sandi'
+                    : creating
+                      ? 'Buat akun'
+                      : 'Masuk'}
+              </span>
               <ArrowRight size={16} aria-hidden="true" />
             </button>
           </form>
 
-          {!creating && (
+          {!creating && !forgotMode && (
             <div className="mt-4">
               <button
                 type="button"
@@ -237,17 +277,33 @@ export default function LoginPage() {
             </div>
           )}
 
-          <div className="auth-switch">
-            {creating ? 'Sudah memiliki akun?' : 'Belum memiliki akun?'}{' '}
-            <button
-              type="button"
-              onClick={() => {
-                setCreating(!creating);
-                setError('');
-              }}
-            >
-              {creating ? 'Masuk' : 'Buat akun mahasiswa'}
-            </button>
+          <div className="auth-switch flex flex-wrap items-center justify-between gap-2">
+            <div>
+              {creating ? 'Sudah memiliki akun?' : 'Belum memiliki akun?'}{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setCreating(!creating);
+                  setForgotMode(false);
+                  setError('');
+                  setForgotNotice('');
+                }}
+              >
+                {creating ? 'Masuk' : 'Buat akun mahasiswa'}
+              </button>
+            </div>
+            {!creating && (
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(!forgotMode);
+                  setError('');
+                  setForgotNotice('');
+                }}
+              >
+                {forgotMode ? 'Kembali ke login' : 'Lupa kata sandi?'}
+              </button>
+            )}
           </div>
 
           <div className="auth-footnote">

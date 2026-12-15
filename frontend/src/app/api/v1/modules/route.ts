@@ -6,8 +6,10 @@ import {
   getDb,
   recordAudit,
   saveDb,
+  saveUploadedFileSafe,
 } from '@/lib/mockDb';
 import { sha3Hex } from '@/lib/pqc';
+import { uploadFileToIpfs } from '@/lib/web3Anchor';
 
 const MAX_MODULE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME = new Set([
@@ -35,6 +37,7 @@ export async function GET(request: Request) {
       const practicum = db.practicums.find((p) => p.id === m.practicumId);
       return {
         ...m,
+        hasStoredFile: Boolean(m.storageKey),
         practicum: practicum ? { id: practicum.id, code: practicum.code, name: practicum.name } : null,
       };
     });
@@ -67,6 +70,8 @@ export async function POST(request: Request) {
   let mimeType = 'application/pdf';
   let fileSize = 0;
   let sha3Hash = '';
+  let fileBuffer: Buffer | null = null;
+  let storageKey: string | undefined;
 
   if (contentType.includes('multipart/form-data')) {
     const formData = await request.formData();
@@ -75,7 +80,7 @@ export async function POST(request: Request) {
     title = String(formData.get('title') || '').trim();
     description = String(formData.get('description') || '').trim();
     const file = formData.get('file');
-    if (file instanceof File) {
+    if (file instanceof File && file.size > 0) {
       if (file.size > MAX_MODULE_BYTES) {
         return NextResponse.json({ message: 'Ukuran file modul maksimal 5 MB' }, { status: 400 });
       }
@@ -85,11 +90,13 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const buffer = Buffer.from(await file.arrayBuffer());
+      fileBuffer = Buffer.from(await file.arrayBuffer());
       fileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || 'modul.pdf';
       mimeType = file.type || 'application/pdf';
-      fileSize = buffer.byteLength;
-      sha3Hash = sha3Hex(buffer);
+      fileSize = fileBuffer.byteLength;
+      sha3Hash = sha3Hex(fileBuffer);
+      const ext = fileName.includes('.') ? fileName.split('.').pop() || 'pdf' : 'pdf';
+      storageKey = saveUploadedFileSafe(fileBuffer, ext);
     }
   } else {
     const body = (await request.json().catch(() => null)) as {
@@ -103,9 +110,13 @@ export async function POST(request: Request) {
     sessionNumber = Math.max(1, Number(body?.sessionNumber) || 1);
     title = body?.title?.trim() || '';
     description = body?.description?.trim() || '';
-    fileName = body?.fileName?.trim() || 'modul-praktikum.pdf';
-    fileSize = 245760;
-    sha3Hash = sha3Hex(`${practicumId}:${sessionNumber}:${title}:${fileName}`);
+    fileName = (body?.fileName?.trim() || 'modul-praktikum.txt').replace(/[^a-zA-Z0-9._-]/g, '_');
+    mimeType = 'text/plain; charset=utf-8';
+    const textContent = `SIPRAM FT UNKRIS - MODUL PRAKTIKUM\nJudul: ${title}\nSesi: ${sessionNumber}\nDeskripsi: ${description || '-'}\n`;
+    fileBuffer = Buffer.from(textContent, 'utf8');
+    fileSize = fileBuffer.byteLength;
+    sha3Hash = sha3Hex(fileBuffer);
+    storageKey = saveUploadedFileSafe(fileBuffer, 'txt');
   }
 
   if (!practicumId || !title) {
@@ -118,12 +129,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: 'Praktikum tidak ditemukan' }, { status: 404 });
   }
 
-  if (!sha3Hash) {
-    sha3Hash = sha3Hex(`${practicumId}:${sessionNumber}:${title}:${Date.now()}`);
+  if (!fileBuffer) {
+    const fallbackBuf = Buffer.from(
+      `SIPRAM FT UNKRIS\nPraktikum: ${practicum.code} - ${practicum.name}\nSesi: ${sessionNumber}\nJudul: ${title}\nDeskripsi: ${description || '-'}\n`,
+      'utf8',
+    );
+    fileBuffer = fallbackBuf;
+    fileName = fileName.replace(/\.pdf$/i, '.txt');
+    mimeType = 'text/plain; charset=utf-8';
+    fileSize = fallbackBuf.byteLength;
+    sha3Hash = sha3Hex(fallbackBuf);
+    storageKey = saveUploadedFileSafe(fallbackBuf, 'txt');
   }
 
+  const ipfsResult = await uploadFileToIpfs(fileBuffer, fileName, mimeType);
   const id = `mod-${crypto.randomUUID().slice(0, 8)}`;
-  const ipfsHash = `QmSipram${sha3Hash.slice(0, 18)}`;
   const mod = {
     id,
     practicumId,
@@ -133,9 +153,10 @@ export async function POST(request: Request) {
     fileName,
     mimeType,
     fileSize,
+    storageKey,
     sha3Hash,
-    ipfsHash,
-    ipfsUrl: `https://gateway.pinata.cloud/ipfs/${ipfsHash}`,
+    ipfsHash: ipfsResult.ipfsHash,
+    ipfsUrl: ipfsResult.ipfsUrl,
     uploadedBy: user.id,
     uploadedAt: new Date().toISOString(),
   };
@@ -146,9 +167,9 @@ export async function POST(request: Request) {
     'UPLOAD_MODULE',
     'Module',
     id,
-    `Mengunggah modul "${title}" (${fileName}) SHA3: ${sha3Hash.slice(0, 12)}…`,
+    `Mengunggah modul "${title}" (${fileName}) · IPFS ${ipfsResult.live ? 'Pinata Live' : 'Lokal'} (${ipfsResult.ipfsHash.slice(0, 14)}…) · SHA3: ${sha3Hash.slice(0, 12)}…`,
   );
   saveDb(db);
 
-  return NextResponse.json(mod, { status: 201 });
+  return NextResponse.json({ ...mod, ipfsLive: ipfsResult.live, hasStoredFile: true }, { status: 201 });
 }

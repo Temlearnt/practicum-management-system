@@ -1,12 +1,15 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   CalendarDays,
+  Camera,
+  CameraOff,
   CheckCircle2,
   Clock3,
+  Download,
   FileText,
   MapPin,
   QrCode,
@@ -47,6 +50,10 @@ type PracticumModule = {
 
 type ScheduleItem = Session & { practicum: { code: string; name: string } };
 
+interface BarcodeDetectorLike {
+  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+}
+
 export default function SchedulePage() {
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -56,7 +63,35 @@ export default function SchedulePage() {
   const [qrToken, setQrToken] = useState('');
   const [scanBusy, setScanBusy] = useState(false);
   const [scanResult, setScanResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraMessage, setCameraMessage] = useState('');
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
   const [error, setError] = useState('');
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      for (const track of streamRef.current.getTracks()) {
+        track.stop();
+      }
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -121,30 +156,113 @@ export default function SchedulePage() {
     }
   }, [authLoading, load]);
 
+  const submitQrToken = useCallback(
+    async (rawToken: string) => {
+      const cleanToken = rawToken.trim();
+      if (!cleanToken) return;
+      setScanBusy(true);
+      setScanResult(null);
+      try {
+        const response = await apiFetch('/attendance', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'scan', token: cleanToken }),
+        });
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(body?.message || 'Gagal mencatat presensi');
+        }
+        setScanResult({ ok: true, text: body?.message || 'Presensi berhasil dicatat.' });
+        setQrToken('');
+        stopCamera();
+        await load();
+      } catch (err) {
+        setScanResult({
+          ok: false,
+          text: err instanceof Error ? err.message : 'Token presensi tidak valid.',
+        });
+      } finally {
+        setScanBusy(false);
+      }
+    },
+    [load, stopCamera],
+  );
+
   async function handleScanSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!qrToken.trim()) return;
-    setScanBusy(true);
+    await submitQrToken(qrToken);
+  }
+
+  async function startCameraScanner() {
+    setCameraMessage('');
     setScanResult(null);
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setCameraMessage('Browser atau frame ini tidak mengizinkan akses kamera. Gunakan input token manual di bawah.');
+      return;
+    }
+
     try {
-      const response = await apiFetch('/attendance', {
-        method: 'POST',
-        body: JSON.stringify({ action: 'scan', token: qrToken.trim() }),
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
       });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) {
-        throw new Error(body?.message || 'Gagal mencatat presensi');
+      streamRef.current = stream;
+      setCameraActive(true);
+
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play().catch(() => undefined);
+        }
+      });
+
+      const DetectorCtor = (
+        window as unknown as {
+          BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike;
+        }
+      ).BarcodeDetector;
+
+      if (!DetectorCtor) {
+        setCameraMessage(
+          'Kamera aktif, namun deteksi QR otomatis belum didukung di browser ini. Silakan baca kode token dan masukkan manual.',
+        );
+        return;
       }
-      setScanResult({ ok: true, text: body?.message || 'Presensi berhasil dicatat.' });
-      setQrToken('');
-      await load();
-    } catch (err) {
-      setScanResult({
-        ok: false,
-        text: err instanceof Error ? err.message : 'Token presensi tidak valid.',
+
+      const detector = new DetectorCtor({ formats: ['qr_code'] });
+      let detecting = false;
+
+      const scanFrame = async () => {
+        if (!streamRef.current) return;
+        const video = videoRef.current;
+        if (video && video.readyState >= 2 && !detecting) {
+          detecting = true;
+          try {
+            const barcodes = await detector.detect(video);
+            const value = barcodes.find((b) => b.rawValue)?.rawValue?.trim();
+            if (value) {
+              setQrToken(value);
+              await submitQrToken(value);
+              return;
+            }
+          } catch {
+            // Ignore transient frame decode errors
+          } finally {
+            detecting = false;
+          }
+        }
+        rafRef.current = requestAnimationFrame(() => {
+          void scanFrame();
+        });
+      };
+
+      rafRef.current = requestAnimationFrame(() => {
+        void scanFrame();
       });
-    } finally {
-      setScanBusy(false);
+    } catch {
+      stopCamera();
+      setCameraMessage(
+        'Izin kamera ditolak atau kamera tidak ditemukan. Pastikan izin kamera aktif atau masukkan token secara manual.',
+      );
     }
   }
 
@@ -168,8 +286,50 @@ export default function SchedulePage() {
         <div className="portal-card mb-6">
           <div className="portal-card-title">
             <span>Presensi QR Sesi Praktikum</span>
-            <QrCode size={18} aria-hidden="true" />
+            <div className="flex items-center gap-2">
+              {!cameraActive ? (
+                <button
+                  type="button"
+                  onClick={() => void startCameraScanner()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                >
+                  <Camera size={14} aria-hidden="true" />
+                  <span>Pindai Kamera</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  <CameraOff size={14} aria-hidden="true" />
+                  <span>Tutup Kamera</span>
+                </button>
+              )}
+              <QrCode size={18} aria-hidden="true" />
+            </div>
           </div>
+
+          {cameraActive && (
+            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                className="mx-auto max-h-64 w-full object-cover"
+              />
+              <p className="bg-[#08243a] px-3 py-2 text-center text-xs text-white/80">
+                Arahkan kamera ke QR presensi yang ditampilkan Asisten Lab di proyektor.
+              </p>
+            </div>
+          )}
+
+          {cameraMessage && (
+            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              {cameraMessage}
+            </div>
+          )}
+
           <form onSubmit={handleScanSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input
               type="text"
@@ -307,12 +467,18 @@ export default function SchedulePage() {
                   <h3 className="font-display text-base font-bold text-[#08243a]">{mod.title}</h3>
                   <p className="text-xs text-slate-500">
                     {mod.fileName} · SHA3-256:{' '}
-                    <span className="mono-num">{mod.sha3Hash.slice(0, 20)}…</span>
+                    <span className="mono-num">{mod.sha3Hash.slice(0, 20)}…</span> · IPFS:{' '}
+                    <span className="mono-num">{mod.ipfsHash.slice(0, 14)}…</span>
                   </p>
                 </div>
-                <span className="mono-num text-xs font-medium text-slate-600">
-                  IPFS: {mod.ipfsHash}
-                </span>
+                <a
+                  href={`/api/v1/modules/${encodeURIComponent(mod.id)}/download`}
+                  download
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] hover:bg-slate-100"
+                >
+                  <Download size={13} aria-hidden="true" />
+                  <span>Unduh Modul</span>
+                </a>
               </div>
             ))}
           </div>
