@@ -54,17 +54,17 @@ const requirements: RequirementItem[] = [
   },
   {
     id: 'pembayaran',
-    title: 'Pembayaran Virtual Account BNI',
+    title: 'Pembayaran Midtrans (Snap, VA BNI & QRIS)',
     subtitle: 'Pelunasan biaya administrasi terverifikasi',
     stage: 'Tahap Keuangan',
-    verification: 'VA BNI Otomatis',
+    verification: 'Midtrans Otomatis',
     document: 'Status Lunas',
     description:
-      'Pendaftaran hanya dianggap sah setelah mahasiswa melunasi biaya administrasi praktikum melalui nomor Virtual Account BNI yang diterbitkan pada portal SIPRAM.',
+      'Pendaftaran hanya dianggap sah setelah mahasiswa melunasi biaya administrasi praktikum melalui Midtrans Snap, Virtual Account BNI, atau QRIS yang diterbitkan pada portal SIPRAM.',
     points: [
       'Nominal pembayaran mengikuti ketentuan masing-masing mata praktikum terdaftar.',
-      'Pembayaran dilakukan lewat kanal BNI sesuai nomor VA pada riwayat registrasi.',
-      'Status pendaftaran otomatis diperbarui menjadi terverifikasi setelah lunas.',
+      'Pembayaran tersedia via Midtrans Snap, Virtual Account BNI, maupun pindai QRIS.',
+      'Status pendaftaran otomatis aktif dan Kartu Praktikum diterbitkan setelah lunas.',
     ],
     ctaLabel: 'Cek Status Pembayaran',
     ctaHref: '/cek-status',

@@ -8,9 +8,9 @@ const features = [
   {
     category: 'Pendaftaran & Keuangan',
     num: '01',
-    title: 'Registrasi & Pembayaran VA BNI',
-    desc: 'Mahasiswa memilih mata praktikum aktif dan melunasi administrasi melalui Virtual Account BNI. Kartu Praktikum langsung tersedia begitu pembayaran terverifikasi.',
-    meta: 'VA BNI terverifikasi · Kartu Praktikum otomatis',
+    title: 'Registrasi & Pembayaran Midtrans',
+    desc: 'Mahasiswa memilih mata praktikum aktif dan melunasi administrasi melalui Midtrans Snap, Virtual Account BNI, atau QRIS. Kartu Praktikum langsung tersedia begitu pembayaran terverifikasi.',
+    meta: 'Midtrans terverifikasi · Kartu Praktikum otomatis',
     ctaHref: '/registrasi',
   },
   {
@@ -81,9 +81,9 @@ const labClusters = [
 const workflowSteps = [
   {
     num: '01',
-    tag: 'Registrasi & VA BNI',
+    tag: 'Registrasi & Midtrans',
     title: 'Daftar dan lunasi administrasi',
-    desc: 'Lengkapi data mahasiswa, pilih mata praktikum semester berjalan, selesaikan pembayaran Virtual Account BNI, dan cetak Kartu Praktikum.',
+    desc: 'Lengkapi data mahasiswa, pilih mata praktikum semester berjalan, selesaikan pembayaran via Midtrans Snap/VA BNI/QRIS, dan cetak Kartu Praktikum.',
   },
   {
     num: '02',
@@ -95,7 +95,7 @@ const workflowSteps = [
     num: '03',
     tag: 'Kalab → Dekanat',
     title: 'Verifikasi berjenjang dan sertifikat',
-    desc: 'Berkas nilai melewati pemeriksaan Kepala Laboratorium dan pengesahan Dekanat sebelum sertifikat resmi siap diverifikasi dan dicetak.',
+    desc: 'Berkas nilai melewati pemeriksaan Kepala Laboratorium dan pengesahan Dekanat sebelum sertifikat resmi PQC + SBT siap diverifikasi dan dicetak.',
   },
 ];
 
@@ -103,7 +103,7 @@ const architectureLayers = [
   {
     label: 'Lapisan Mahasiswa',
     title: 'Portal Terpadu & Kartu Praktikum',
-    desc: 'Antarmuka pendaftaran, pemantauan pembayaran Virtual Account BNI, jadwal mingguan, dan pencetakan dokumen resmi dalam satu akses.',
+    desc: 'Antarmuka pendaftaran, pemantauan pembayaran Midtrans (Snap, VA BNI, QRIS), jadwal mingguan, dan pencetakan dokumen resmi dalam satu akses.',
     variant: 'top',
   },
   {
@@ -115,7 +115,7 @@ const architectureLayers = [
   {
     label: 'Lapisan Pengesahan',
     title: 'Otorisasi Berjenjang Kalab → Dekanat',
-    desc: 'Setiap sertifikat yang diterbitkan memiliki ID verifikasi unik sehingga keabsahannya dapat diperiksa langsung oleh pihak terkait.',
+    desc: 'Setiap sertifikat dilindungi tanda tangan ML-DSA-87 (FIPS 204) dan jangkar Soulbound Token sehingga keabsahannya dapat diperiksa publik.',
     variant: 'bottom',
   },
 ] as const;
@@ -127,7 +127,7 @@ const faqs = [
   },
   {
     q: 'Bagaimana proses pembayaran administrasi praktikum dilakukan?',
-    a: 'Setelah mengisi formulir registrasi, sistem menerbitkan tagihan Virtual Account BNI sesuai mata praktikum yang dipilih. Status akun diperbarui otomatis setelah pembayaran terkonfirmasi.',
+    a: 'Setelah pendaftaran disetujui Kepala Lab, mahasiswa dapat membayar melalui Midtrans Snap, Virtual Account BNI, atau QRIS di halaman Cek Status. Kartu Praktikum aktif otomatis setelah pembayaran terkonfirmasi.',
   },
   {
     q: 'Kapan sertifikat praktikum resmi dapat diunduh atau dicetak?',
@@ -135,7 +135,7 @@ const faqs = [
   },
   {
     q: 'Bagaimana cara memeriksa keaslian sertifikat praktikum?',
-    a: 'Masukkan kode ID sertifikat pada halaman Sertifikat atau buka langsung tautan verifikasi publik untuk menampilkan lembar resmi beserta status pengesahannya.',
+    a: 'Masukkan kode ID sertifikat atau unggah berkas sertifikat (.pdf/.png/.sipram.json) pada halaman Sertifikat untuk memverifikasi hash SHA3-256 dan tanda tangan ML-DSA-87.',
   },
 ];
 
@@ -341,12 +341,12 @@ export default function HomePage() {
                 Satu sumber data untuk pendaftaran, nilai SIMAK, dan pengesahan sertifikat.
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-slate-300">
-                SIPRAM menyatukan catatan pembayaran Virtual Account BNI, pembagian ruang pada 10
-                unit laboratorium, hingga verifikasi berjenjang antara Kepala Laboratorium dan
-                Dekanat Fakultas Teknik.
+                SIPRAM menyatukan catatan pembayaran Midtrans (Snap, Virtual Account BNI, QRIS),
+                pembagian ruang pada 10 unit laboratorium, hingga verifikasi berjenjang antara Kepala
+                Laboratorium dan Dekanat Fakultas Teknik.
               </p>
               <p className="mt-5 text-xs text-slate-400">
-                4 Rumpun Laboratorium · 10 Unit Lab · 8 Program Studi · VA BNI · SIMAK UNKRIS
+                4 Rumpun Laboratorium · 10 Unit Lab · 8 Program Studi · Midtrans · ML-DSA-87
               </p>
             </div>
 

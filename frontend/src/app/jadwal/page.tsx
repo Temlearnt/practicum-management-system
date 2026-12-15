@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   FileText,
   MapPin,
   QrCode,
+  Search,
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
@@ -60,6 +61,8 @@ export default function SchedulePage() {
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [modules, setModules] = useState<PracticumModule[]>([]);
   const [attendedSessionIds, setAttendedSessionIds] = useState<Set<string>>(new Set());
+  const [practicumFilter, setPracticumFilter] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
   const [qrToken, setQrToken] = useState('');
   const [scanBusy, setScanBusy] = useState(false);
   const [scanResult, setScanResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -155,6 +158,42 @@ export default function SchedulePage() {
       void load();
     }
   }, [authLoading, load]);
+
+  const practicumCodes = useMemo(() => {
+    const codes = new Set<string>();
+    items.forEach((it) => codes.add(it.practicum.code));
+    modules.forEach((m) => {
+      if (m.practicumCode) codes.add(m.practicumCode);
+    });
+    return Array.from(codes);
+  }, [items, modules]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((item) => {
+      const matchesCode = practicumFilter === 'ALL' || item.practicum.code === practicumFilter;
+      const matchesQuery =
+        !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.practicum.name.toLowerCase().includes(q) ||
+        item.practicum.code.toLowerCase().includes(q) ||
+        (item.location || '').toLowerCase().includes(q);
+      return matchesCode && matchesQuery;
+    });
+  }, [items, practicumFilter, searchQuery]);
+
+  const filteredModules = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return modules.filter((mod) => {
+      const matchesCode = practicumFilter === 'ALL' || mod.practicumCode === practicumFilter;
+      const matchesQuery =
+        !q ||
+        mod.title.toLowerCase().includes(q) ||
+        mod.fileName.toLowerCase().includes(q) ||
+        (mod.practicumCode || '').toLowerCase().includes(q);
+      return matchesCode && matchesQuery;
+    });
+  }, [modules, practicumFilter, searchQuery]);
 
   const submitQrToken = useCallback(
     async (rawToken: string) => {
@@ -291,7 +330,7 @@ export default function SchedulePage() {
                 <button
                   type="button"
                   onClick={() => void startCameraScanner()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
                 >
                   <Camera size={14} aria-hidden="true" />
                   <span>Pindai Kamera</span>
@@ -300,7 +339,7 @@ export default function SchedulePage() {
                 <button
                   type="button"
                   onClick={stopCamera}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3 py-1.5 text-xs font-semibold text-white"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#e53b27] px-3 text-xs font-semibold text-white"
                 >
                   <CameraOff size={14} aria-hidden="true" />
                   <span>Tutup Kamera</span>
@@ -355,6 +394,54 @@ export default function SchedulePage() {
         </div>
       )}
 
+      {user && (items.length > 0 || modules.length > 0) && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="relative min-w-[220px] flex-1">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari sesi, ruang lab, atau judul modul…"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm text-[#08243a] focus:border-[#e53b27] focus:outline-none"
+            />
+          </div>
+          {practicumCodes.length > 1 && (
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter mata praktikum">
+              <button
+                type="button"
+                onClick={() => setPracticumFilter('ALL')}
+                className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  practicumFilter === 'ALL'
+                    ? 'bg-[#08243a] text-white'
+                    : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                Semua
+              </button>
+              {practicumCodes.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setPracticumFilter(code)}
+                  className={`mono-num min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                    practicumFilter === code
+                      ? 'bg-[#08243a] text-white'
+                      : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="portal-card status-card">
         <div className="portal-card-title">
           <span>Sesi Praktikum Terjadwal</span>
@@ -377,18 +464,20 @@ export default function SchedulePage() {
               Coba lagi
             </button>
           </div>
-        ) : items.length === 0 ? (
+        ) : filteredItems.length === 0 ? (
           <div className="empty-state">
             <h2>Belum ada sesi terjadwal</h2>
-            <p>Sesi praktikum yang sudah dibuat pengajar akan tampil di sini.</p>
-            <Link href="/registrasi" className="button button-primary">
-              <span>Lihat registrasi</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
+            <p>Sesi praktikum yang sudah dibuat pengajar atau cocok dengan filter akan tampil di sini.</p>
+            {items.length === 0 && (
+              <Link href="/registrasi" className="button button-primary">
+                <span>Lihat registrasi</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            )}
           </div>
         ) : (
           <div className="schedule-list">
-            {items.map((item) => {
+            {filteredItems.map((item) => {
               const present = attendedSessionIds.has(item.id);
               return (
                 <article className="schedule-item" key={item.id}>
@@ -440,7 +529,9 @@ export default function SchedulePage() {
                       <span>Buka sesi</span>
                       <ArrowRight size={13} aria-hidden="true" />
                     </a>
-                  ) : null}
+                  ) : (
+                    <span className="text-xs font-medium text-slate-400">Belum hadir</span>
+                  )}
                 </article>
               );
             })}
@@ -454,34 +545,40 @@ export default function SchedulePage() {
             <span>Modul Praktikum & Integritas SHA3-256</span>
             <FileText size={18} aria-hidden="true" />
           </div>
-          <div className="mt-4 divide-y divide-slate-200">
-            {modules.map((mod) => (
-              <div
-                key={mod.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-3.5"
-              >
-                <div>
-                  <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#e53b27]">
-                    {mod.practicumCode} · Sesi {mod.sessionNumber}
-                  </span>
-                  <h3 className="font-display text-base font-bold text-[#08243a]">{mod.title}</h3>
-                  <p className="text-xs text-slate-500">
-                    {mod.fileName} · SHA3-256:{' '}
-                    <span className="mono-num">{mod.sha3Hash.slice(0, 20)}…</span> · IPFS:{' '}
-                    <span className="mono-num">{mod.ipfsHash.slice(0, 14)}…</span>
-                  </p>
-                </div>
-                <a
-                  href={`/api/v1/modules/${encodeURIComponent(mod.id)}/download`}
-                  download
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] hover:bg-slate-100"
+          {filteredModules.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-500">
+              Tidak ada modul yang sesuai dengan filter.
+            </p>
+          ) : (
+            <div className="mt-4 divide-y divide-slate-200">
+              {filteredModules.map((mod) => (
+                <div
+                  key={mod.id}
+                  className="flex flex-wrap items-center justify-between gap-4 py-3.5"
                 >
-                  <Download size={13} aria-hidden="true" />
-                  <span>Unduh Modul</span>
-                </a>
-              </div>
-            ))}
-          </div>
+                  <div>
+                    <span className="mono-num text-xs font-semibold text-[#e53b27]">
+                      {mod.practicumCode} · Sesi {mod.sessionNumber}
+                    </span>
+                    <h3 className="font-display text-base font-bold text-[#08243a]">{mod.title}</h3>
+                    <p className="text-xs text-slate-500">
+                      {mod.fileName} · SHA3-256:{' '}
+                      <span className="mono-num">{mod.sha3Hash.slice(0, 20)}…</span> · IPFS:{' '}
+                      <span className="mono-num">{mod.ipfsHash.slice(0, 14)}…</span>
+                    </p>
+                  </div>
+                  <a
+                    href={`/api/v1/modules/${encodeURIComponent(mod.id)}/download`}
+                    download
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] hover:bg-slate-100"
+                  >
+                    <Download size={14} aria-hidden="true" />
+                    <span>Unduh Modul</span>
+                  </a>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

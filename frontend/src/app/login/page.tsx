@@ -3,10 +3,18 @@
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, LockKeyhole, ShieldCheck, Wallet } from 'lucide-react';
-import { getAddress } from 'viem';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Eye,
+  EyeOff,
+  LockKeyhole,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { AuthUser, useAuth } from '@/components/AuthProvider';
+import { getAddress } from 'viem';
 
 type AuthResult = {
   accessToken: string;
@@ -17,12 +25,21 @@ interface Eip1193Provider {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
 }
 
+const demoProfiles = [
+  { label: 'Mahasiswa', email: 'mahasiswa001@student.kampus.ac.id' },
+  { label: 'Asisten Lab', email: 'fajar.nugraha@kampus.ac.id' },
+  { label: 'Dosen', email: 'andi.pratama@kampus.ac.id' },
+  { label: 'Kepala Lab', email: 'ratna.puspitasari@kampus.ac.id' },
+  { label: 'Dekanat', email: 'dekanat@ft.unkris.ac.id' },
+] as const;
+
 export default function LoginPage() {
   const router = useRouter();
   const { setSession } = useAuth();
 
   const [creating, setCreating] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [siweBusy, setSiweBusy] = useState(false);
   const [error, setError] = useState('');
@@ -75,9 +92,7 @@ export default function LoginPage() {
     try {
       const ethereum = (window as unknown as { ethereum?: Eip1193Provider }).ethereum;
       if (!ethereum) {
-        throw new Error(
-          'Wallet Ethereum (MetaMask/Rabby) tidak terdeteksi di browser Anda.',
-        );
+        throw new Error('Wallet Ethereum (MetaMask/Rabby) tidak terdeteksi di browser Anda.');
       }
 
       const accounts = (await ethereum.request({
@@ -136,7 +151,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-page">
+    <div className="auth-page bg-[#F8FAFC]">
       <div className="auth-aside">
         <Link href="/" className="back-link">
           <ArrowLeft size={15} aria-hidden="true" /> Kembali ke beranda
@@ -154,18 +169,18 @@ export default function LoginPage() {
             Siapkan dirimu untuk <span>praktik.</span>
           </h1>
           <p>
-            Akses registrasi praktikum, pembayaran Virtual Account & QRIS, presensi QR, penilaian
-            berjenjang, dan sertifikat ML-DSA-87 + Blockchain dari satu portal.
+            Akses registrasi praktikum, pembayaran Midtrans, presensi QR, penilaian berjenjang, dan
+            sertifikat terproteksi kriptografi pasca-kuantum dari satu portal.
           </p>
         </div>
         <div className="auth-aside-bottom">
           <ShieldCheck size={17} aria-hidden="true" />
-          <span>Sesi HttpOnly Terenkripsi · ML-DSA-87 & Polygon Amoy SBT</span>
+          <span>Sesi Terenkripsi · ML-DSA-87 & Polygon Amoy SBT</span>
         </div>
       </div>
 
       <div className="auth-main">
-        <div className="auth-card">
+        <div className="w-full max-w-[460px] rounded-2xl border border-slate-200 bg-white p-7 sm:p-9">
           <div className="auth-icon">
             <LockKeyhole size={20} aria-hidden="true" />
           </div>
@@ -176,10 +191,10 @@ export default function LoginPage() {
                 ? 'Pendaftaran Akun Mahasiswa'
                 : 'Masuk Portal Akademik'}
           </div>
-          <h2>
+          <h2 className="mt-2 font-display text-2xl font-bold text-[#08243a]">
             {forgotMode ? 'Lupa kata sandi?' : creating ? 'Buat akun SIPRAM' : 'Masuk ke akunmu'}
           </h2>
-          <p className="auth-description">
+          <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
             {forgotMode
               ? 'Masukkan email kampus yang terdaftar. Permintaan reset sandi akan diteruskan ke Kepala Lab.'
               : creating
@@ -226,15 +241,26 @@ export default function LoginPage() {
             {!forgotMode && (
               <label>
                 Kata sandi
-                <input
-                  required
-                  type="password"
-                  minLength={8}
-                  autoComplete={creating ? 'new-password' : 'current-password'}
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="Minimal 8 karakter"
-                />
+                <div className="relative">
+                  <input
+                    required
+                    type={showPassword ? 'text' : 'password'}
+                    minLength={8}
+                    autoComplete={creating ? 'new-password' : 'current-password'}
+                    value={form.password}
+                    onChange={(e) => setForm({ ...form, password: e.target.value })}
+                    placeholder="Minimal 8 karakter"
+                    className="pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                    className="absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-[#08243a]"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </label>
             )}
             {error && (
@@ -262,12 +288,12 @@ export default function LoginPage() {
           </form>
 
           {!creating && !forgotMode && (
-            <div className="mt-4">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={() => void handleSiweLogin()}
                 disabled={siweBusy}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a] hover:bg-slate-100 disabled:opacity-60"
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a] hover:bg-slate-100 disabled:opacity-60"
               >
                 <Wallet size={16} className="text-[#e53b27]" aria-hidden="true" />
                 <span>
@@ -277,7 +303,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <div className="auth-switch flex flex-wrap items-center justify-between gap-2">
+          <div className="auth-switch flex flex-wrap items-center justify-between gap-2 pt-1">
             <div>
               {creating ? 'Sudah memiliki akun?' : 'Belum memiliki akun?'}{' '}
               <button
@@ -306,18 +332,37 @@ export default function LoginPage() {
             )}
           </div>
 
-          <div className="auth-footnote">
-            <strong className="block text-[#08243a]">Akun Pengujian Peran (Portal Kerja)</strong>
-            <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Mahasiswa: <span className="mono-num">mahasiswa001@student.kampus.ac.id</span> ·
-              Asisten: <span className="mono-num">fajar.nugraha@kampus.ac.id</span> ·
-              Dosen: <span className="mono-num">andi.pratama@kampus.ac.id</span> ·
-              Kalab: <span className="mono-num">ratna.puspitasari@kampus.ac.id</span> ·
-              Dekanat: <span className="mono-num">dekanat@ft.unkris.ac.id</span>
-            </p>
-          </div>
+          {!creating && !forgotMode && (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-xs font-semibold text-[#08243a]">
+                  Isi Cepat Akun Demo Peran
+                </strong>
+                <span className="mono-num text-[11px] text-slate-500">Sandi: Praktikum123!</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {demoProfiles.map((demo) => (
+                  <button
+                    key={demo.email}
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, email: demo.email, password: 'Praktikum123!' });
+                      setError('');
+                    }}
+                    className={`min-h-[34px] rounded-md border px-2.5 text-xs font-medium transition-colors ${
+                      form.email === demo.email
+                        ? 'border-[#08243a] bg-[#08243a] text-white'
+                        : 'border-slate-200 bg-white text-slate-700 hover:border-[#08243a] hover:text-[#08243a]'
+                    }`}
+                  >
+                    {demo.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
-          <Link className="auth-alt-link" href="/sertifikat">
+          <Link className="auth-alt-link border-t border-slate-100 pt-4" href="/sertifikat">
             <span>Ingin memeriksa atau mengunggah file sertifikat?</span>
             <span className="auth-alt-cta">
               Cek sertifikat <ArrowRight size={13} aria-hidden="true" />

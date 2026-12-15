@@ -120,7 +120,7 @@ export default function CertificateLookupPage() {
               setTab('id');
               setUploadError('');
             }}
-            className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] whitespace-nowrap rounded-md px-4 text-xs font-semibold transition-colors ${
               tab === 'id'
                 ? 'bg-[#08243a] text-white'
                 : 'text-slate-600 hover:text-[#08243a]'
@@ -131,7 +131,7 @@ export default function CertificateLookupPage() {
           <button
             type="button"
             onClick={() => setTab('upload')}
-            className={`rounded-md px-4 py-2 text-xs font-semibold transition-colors ${
+            className={`min-h-[38px] whitespace-nowrap rounded-md px-4 text-xs font-semibold transition-colors ${
               tab === 'upload'
                 ? 'bg-[#08243a] text-white'
                 : 'text-slate-600 hover:text-[#08243a]'
@@ -143,7 +143,18 @@ export default function CertificateLookupPage() {
 
         {tab === 'id' ? (
           <form className="certificate-search" onSubmit={submitLookup}>
-            <label htmlFor="certificate-id">ID Sertifikat atau Token SBT</label>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label htmlFor="certificate-id" className="!mb-0">
+                ID Sertifikat atau Token SBT
+              </label>
+              <button
+                type="button"
+                onClick={() => setCertificateId('cert-web-001')}
+                className="mono-num text-xs font-semibold text-[#e53b27] hover:underline"
+              >
+                Gunakan contoh: cert-web-001
+              </button>
+            </div>
             <div>
               <input
                 id="certificate-id"
@@ -279,7 +290,7 @@ export default function CertificateLookupPage() {
                   <div className="mt-4">
                     <Link
                       href={`/verify/${encodeURIComponent(result.certificateId)}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#e53b27]"
+                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 text-xs font-semibold text-white hover:bg-[#e53b27]"
                     >
                       <span>Buka Halaman Sertifikat Resmi</span>
                       <ArrowRight size={13} aria-hidden="true" />

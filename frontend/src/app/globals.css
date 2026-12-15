@@ -361,37 +361,39 @@ a {
 }
 
 .portal-subpage {
-  max-width: 1160px;
-  min-height: 68vh;
+  max-width: 1200px;
+  min-height: 70vh;
   margin: 0 auto;
-  padding: 48px 24px 64px;
+  padding: 40px 24px 64px;
 }
 
 .subpage-kicker {
-  margin-bottom: 28px;
+  margin-bottom: 18px;
   color: var(--mut);
   font-family: var(--font-mono), monospace;
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .subpage-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 28px;
-  margin-bottom: 36px;
+  gap: 24px;
+  margin-bottom: 32px;
 }
 
 .subpage-heading h1 {
-  margin: 10px 0 12px;
+  margin: 8px 0 10px;
   color: var(--ink);
   font-family: var(--font-display), sans-serif;
   font-weight: 700;
-  font-size: clamp(2.4rem, 5.2vw, 4rem);
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  font-size: clamp(2rem, 4.4vw, 3.25rem);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
 }
 
 .subpage-heading h1 span,
@@ -400,14 +402,15 @@ a {
 }
 
 .subpage-heading p {
-  max-width: 480px;
+  max-width: 560px;
   color: var(--mut);
   font-size: 15px;
+  line-height: 1.6;
 }
 
 .subpage-symbol {
-  width: 66px;
-  height: 66px;
+  width: 60px;
+  height: 60px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -418,9 +421,9 @@ a {
 }
 
 .portal-card {
-  padding: 28px 32px;
-  border: 1px solid var(--ln);
-  border-radius: 16px;
+  padding: 24px 28px;
+  border: 1px solid rgba(8, 36, 58, 0.12);
+  border-radius: 14px;
   background: #ffffff;
 }
 
@@ -753,7 +756,9 @@ a {
 }
 
 .status-rejected,
-.status-cancelled {
+.status-cancelled,
+.status-expired,
+.status-refunded {
   color: var(--danger);
 }
 

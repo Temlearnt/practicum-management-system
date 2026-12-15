@@ -6,7 +6,9 @@ import { useParams } from 'next/navigation';
 import {
   ArrowLeft,
   Award,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Lock,
   Printer,
@@ -57,6 +59,7 @@ export default function VerifyPage() {
   const [certificate, setCertificate] = useState<Certificate | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     if (!certificateId) return;
@@ -73,6 +76,16 @@ export default function VerifyPage() {
       )
       .finally(() => setLoading(false));
   }, [certificateId]);
+
+  async function copyVerificationLink() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      // Clipboard fallback unavailable
+    }
+  }
 
   if (loading) {
     return (
@@ -115,9 +128,26 @@ export default function VerifyPage() {
           <h1>{isRevoked ? 'Sertifikat dicabut.' : 'Sertifikat terverifikasi.'}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void copyVerificationLink()}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a]"
+          >
+            {copiedLink ? (
+              <>
+                <Check size={16} className="text-[#1f5c43]" aria-hidden="true" />
+                <span>Tautan Tersalin</span>
+              </>
+            ) : (
+              <>
+                <Copy size={16} aria-hidden="true" />
+                <span>Salin Tautan</span>
+              </>
+            )}
+          </button>
           <a
             href={`${API_ROOT}/certificates/verify/${encodeURIComponent(certificate.id)}?format=vc`}
-            className="inline-flex min-h-[46px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a]"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#08243a] transition-colors hover:border-[#08243a]"
           >
             <Download size={16} aria-hidden="true" />
             <span>Unduh .sipram.json</span>
@@ -227,46 +257,46 @@ export default function VerifyPage() {
           <span>Bukti Kriptografi Pasca-Kuantum (PQC) & Blockchain SBT</span>
           <Lock size={16} aria-hidden="true" />
         </div>
-        <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+        <dl className="mt-4 grid gap-4 border-t border-slate-200 pt-4 text-xs sm:grid-cols-2">
+          <div>
             <dt className="font-semibold text-slate-500">Tanda Tangan Digital PQC</dt>
             <dd className="mt-1 font-bold text-[#08243a]">
               {certificate.pqcVerification?.algorithm || 'ML-DSA-87 (NIST FIPS 204)'}
             </dd>
-            <dd className="mono-num mt-1 text-[11px] text-[#1f5c43]">
+            <dd className="mono-num mt-1 text-[#1f5c43]">
               {pqcOk ? 'SIGNATURE VERIFIED (256-bit quantum security)' : 'SIGNATURE MISMATCH'}
             </dd>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+          <div>
             <dt className="font-semibold text-slate-500">Enkapsulasi Kunci Transport</dt>
             <dd className="mt-1 font-bold text-[#08243a]">
               {certificate.pqcVerification?.kemAlgorithm || 'ML-KEM-1024 (NIST FIPS 203)'}
             </dd>
-            <dd className="mono-num mt-1 text-[11px] text-slate-600">
+            <dd className="mono-num mt-1 text-slate-600">
               KEM ID: {certificate.pqcVerification?.kemEnvelopePreview?.kemFingerprint || '—'}
             </dd>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+          <div>
             <dt className="font-semibold text-slate-500">Sidik Jari Dokumen (SHA3-256)</dt>
             <dd className="mono-num mt-1 break-all font-semibold text-[#08243a]">
               {certificate.documentSha3Hash || '—'}
             </dd>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
+          <div>
             <dt className="font-semibold text-slate-500">Jangkar Soulbound Token (Polygon Amoy)</dt>
             <dd className="mono-num mt-1 break-all font-semibold text-[#08243a]">
               {certificate.sbtContractAddress || '—'} (Chain {certificate.sbtChainId || 80002})
             </dd>
-            <dd className="mono-num mt-1 truncate text-[11px] text-slate-500">
+            <dd className="mono-num mt-1 truncate text-slate-500">
               Tx: {certificate.sbtTxHash || '—'}
             </dd>
           </div>
-          <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3 sm:col-span-2">
+          <div className="border-t border-slate-200 pt-3 sm:col-span-2">
             <dt className="font-semibold text-slate-500">
               Cuplikan Tanda Tangan ML-DSA-87 · Key Fingerprint{' '}
               <span className="mono-num">{certificate.pqcPublicKeyFingerprint}</span>
             </dt>
-            <dd className="mono-num mt-1 break-all text-[11px] text-slate-600">
+            <dd className="mono-num mt-1 break-all text-slate-600">
               {certificate.pqcSignature ? `${certificate.pqcSignature.slice(0, 140)}…` : '—'}
             </dd>
           </div>

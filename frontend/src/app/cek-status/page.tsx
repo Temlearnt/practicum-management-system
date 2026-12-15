@@ -1,15 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   Award,
   BadgeCheck,
   Bell,
+  Check,
   CheckCircle2,
   CircleAlert,
   ClipboardList,
+  Copy,
   CreditCard,
   ExternalLink,
   Printer,
@@ -17,6 +19,7 @@ import {
   RefreshCw,
   ShieldCheck,
   X,
+  XCircle,
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
@@ -71,6 +74,7 @@ type Registration = {
   id: string;
   status: string;
   cardNumber?: string;
+  rejectionReason?: string;
   registeredAt: string;
   practicum: { code: string; name: string; department: string; fee: number | string; rumpun?: string };
   payments?: Payment[];
@@ -117,6 +121,8 @@ const gradeStatusLabel: Record<string, string> = {
   DEKANAT_VERIFIED: 'Disahkan Dekanat',
 };
 
+type FilterTab = 'all' | 'waiting' | 'active' | 'done';
+
 function isSafeHttpsUrl(url?: string): boolean {
   if (!url) return false;
   try {
@@ -133,8 +139,11 @@ export default function StatusPage() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [midtransCfg, setMidtransCfg] = useState<MidtransConfig | null>(null);
+  const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [loading, setLoading] = useState(true);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [cardModal, setCardModal] = useState<Registration | null>(null);
@@ -177,7 +186,6 @@ export default function StatusPage() {
     }
   }, [authLoading, load]);
 
-  // Dynamically load Midtrans Snap.js when configured with clientKey
   useEffect(() => {
     if (!midtransCfg?.configured || !midtransCfg.clientKey || !midtransCfg.snapScriptUrl) {
       return;
@@ -191,6 +199,38 @@ export default function StatusPage() {
     script.async = true;
     document.body.appendChild(script);
   }, [midtransCfg]);
+
+  const stats = useMemo(() => {
+    const waiting = rows.filter((r) => r.status === 'PENDING' || r.status === 'APPROVED').length;
+    const active = rows.filter((r) => r.status === 'PAID' || r.status === 'ACTIVE').length;
+    const certs = rows.filter((r) => Boolean(r.certificate)).length;
+    return { total: rows.length, waiting, active, certs };
+  }, [rows]);
+
+  const visibleRows = useMemo(() => {
+    if (filterTab === 'waiting') {
+      return rows.filter((r) => r.status === 'PENDING' || r.status === 'APPROVED');
+    }
+    if (filterTab === 'active') {
+      return rows.filter((r) => r.status === 'PAID' || r.status === 'ACTIVE');
+    }
+    if (filterTab === 'done') {
+      return rows.filter((r) =>
+        ['COMPLETED', 'REJECTED', 'CANCELLED', 'REFUNDED'].includes(r.status),
+      );
+    }
+    return rows;
+  }, [rows, filterTab]);
+
+  async function copyText(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
+    } catch {
+      // Clipboard fallback unavailable
+    }
+  }
 
   async function syncMidtransOrder(orderId: string) {
     setActionBusyId(orderId);
@@ -296,6 +336,26 @@ export default function StatusPage() {
     }
   }
 
+  async function handleCancelRegistration(registrationId: string) {
+    setActionBusyId(registrationId);
+    setError('');
+    setNotice('');
+    try {
+      const res = await apiFetch(`/registrations/${encodeURIComponent(registrationId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ action: 'cancel' }),
+      });
+      if (!res.ok) throw new Error(await readApiError(res));
+      setConfirmCancelId(null);
+      setNotice('Pendaftaran praktikum berhasil dibatalkan.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal membatalkan pendaftaran.');
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
   async function markNotificationRead(id?: string) {
     try {
       await apiFetch('/notifications', {
@@ -333,6 +393,35 @@ export default function StatusPage() {
         </div>
       )}
 
+      {user && rows.length > 0 && (
+        <div className="no-print mb-6 grid grid-cols-2 divide-x divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-4 sm:divide-y-0">
+          <div className="p-4">
+            <span className="text-xs font-medium text-slate-500">Total Terdaftar</span>
+            <strong className="mono-num mt-1 block font-display text-2xl font-bold text-[#08243a]">
+              {stats.total}
+            </strong>
+          </div>
+          <div className="p-4">
+            <span className="text-xs font-medium text-slate-500">Menunggu / Bayar</span>
+            <strong className="mono-num mt-1 block font-display text-2xl font-bold text-[#e53b27]">
+              {stats.waiting}
+            </strong>
+          </div>
+          <div className="p-4">
+            <span className="text-xs font-medium text-slate-500">Praktikum Aktif</span>
+            <strong className="mono-num mt-1 block font-display text-2xl font-bold text-[#1f5c43]">
+              {stats.active}
+            </strong>
+          </div>
+          <div className="p-4">
+            <span className="text-xs font-medium text-slate-500">Sertifikat Terbit</span>
+            <strong className="mono-num mt-1 block font-display text-2xl font-bold text-[#08243a]">
+              {stats.certs}
+            </strong>
+          </div>
+        </div>
+      )}
+
       {user && notifications.length > 0 && (
         <div className="portal-card no-print mb-6">
           <div className="portal-card-title">
@@ -355,23 +444,20 @@ export default function StatusPage() {
               <div
                 key={n.id}
                 className={`flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs ${
-                  n.read ? 'opacity-70' : 'font-medium'
+                  n.read ? 'opacity-65' : ''
                 }`}
               >
                 <div>
-                  <strong className="text-[#08243a]">
-                    {!n.read && <span className="mr-1.5 text-[#e53b27]">●</span>}
-                    {n.title}
-                  </strong>
+                  <strong className="font-semibold text-[#08243a]">{n.title}</strong>
                   <p className="text-slate-600">{n.message}</p>
                 </div>
                 {!n.read && (
                   <button
                     type="button"
                     onClick={() => void markNotificationRead(n.id)}
-                    className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold text-[#08243a] hover:border-[#08243a]"
+                    className="min-h-[32px] rounded-md border border-slate-300 px-2.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
                   >
-                    Dibaca
+                    Tandai dibaca
                   </button>
                 )}
               </div>
@@ -383,9 +469,9 @@ export default function StatusPage() {
       <div className="portal-card status-card no-print">
         <div className="portal-card-title">
           <span>Riwayat Pendaftaran Saya</span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {midtransCfg && (
-              <span className="mono-num text-[11px] font-semibold text-slate-500">
+              <span className="mono-num text-xs font-medium text-slate-500">
                 Midtrans:{' '}
                 {midtransCfg.configured
                   ? midtransCfg.isProduction
@@ -400,13 +486,39 @@ export default function StatusPage() {
                 className="icon-button"
                 onClick={() => void load()}
                 disabled={loading}
-                aria-label="Muat ulang"
+                aria-label="Muat ulang status"
               >
                 <RefreshCw size={15} className={loading ? 'spin-icon' : ''} aria-hidden="true" />
               </button>
             )}
           </div>
         </div>
+
+        {user && rows.length > 0 && (
+          <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter status">
+            {(
+              [
+                ['all', 'Semua'],
+                ['waiting', 'Menunggu & Bayar'],
+                ['active', 'Aktif'],
+                ['done', 'Selesai / Arsip'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilterTab(key)}
+                className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                  filterTab === key
+                    ? 'bg-[#08243a] text-white'
+                    : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300 hover:text-[#08243a]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {authLoading || (user && loading) ? (
           <p className="loading-copy">Memuat riwayat pendaftaran…</p>
@@ -421,7 +533,7 @@ export default function StatusPage() {
             </Link>
           </div>
         ) : error ? (
-          <div className="form-alert">
+          <div className="form-alert mt-4">
             {error}
             <button type="button" onClick={() => void load()}>
               Coba lagi
@@ -436,19 +548,31 @@ export default function StatusPage() {
               <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
+        ) : visibleRows.length === 0 ? (
+          <div className="py-10 text-center text-sm text-slate-500">
+            Tidak ada pendaftaran pada kategori ini.
+          </div>
         ) : (
-          <div className="divide-y divide-slate-200">
-            {rows.map((row) => {
+          <div className="mt-4 divide-y divide-slate-200 border-t border-slate-200">
+            {visibleRows.map((row) => {
               const latestPayment = row.payments?.[0];
+              const isExpiredInvoice =
+                latestPayment &&
+                (latestPayment.status === 'EXPIRED' ||
+                  (latestPayment.status === 'PENDING' &&
+                    latestPayment.expiresAt &&
+                    new Date(latestPayment.expiresAt).getTime() < Date.now()));
+              const canCancel = row.status === 'PENDING' || row.status === 'APPROVED';
+
               return (
                 <article className="py-6" key={row.id}>
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="flex items-start gap-4">
-                      <div className="registration-row-icon mt-1">
+                      <div className="registration-row-icon mt-0.5">
                         <ClipboardList size={18} aria-hidden="true" />
                       </div>
                       <div>
-                        <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        <span className="mono-num text-xs font-semibold text-slate-500">
                           {row.practicum.code} · {row.practicum.department}
                           {row.cardNumber ? ` · Kartu ${row.cardNumber}` : ''}
                         </span>
@@ -463,11 +587,16 @@ export default function StatusPage() {
                             year: 'numeric',
                           })}{' '}
                           · Kehadiran:{' '}
-                          <strong className="text-[#08243a]">
+                          <strong className="mono-num text-[#08243a]">
                             {row.attendanceSummary?.present ?? 0}/
                             {row.attendanceSummary?.totalSessions ?? 0} sesi
                           </strong>
                         </p>
+                        {row.rejectionReason && row.status === 'REJECTED' && (
+                          <p className="mt-1.5 text-xs font-medium text-[#b02a37]">
+                            Alasan: {row.rejectionReason}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -478,12 +607,45 @@ export default function StatusPage() {
                       <span className="mono-num mt-1 block text-sm font-semibold text-[#08243a]">
                         Rp {Number(row.practicum.fee).toLocaleString('id-ID')}
                       </span>
+
+                      {canCancel && (
+                        <div className="mt-2 flex justify-end gap-2">
+                          {confirmCancelId === row.id ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionBusyId === row.id}
+                                onClick={() => void handleCancelRegistration(row.id)}
+                                className="rounded-md bg-[#b02a37] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90"
+                              >
+                                Ya, Batalkan
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmCancelId(null)}
+                                className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600"
+                              >
+                                Kembali
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmCancelId(row.id)}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-[#b02a37]"
+                            >
+                              <XCircle size={13} aria-hidden="true" />
+                              <span>Batalkan</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Midtrans Payment Action Box when Approved */}
+                  {/* Midtrans Payment Action Sub-band (hairline separated, no nested card shadow) */}
                   {row.status === 'APPROVED' && (
-                    <div className="mt-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
+                    <div className="mt-4 border-t border-slate-200 bg-[#F8FAFC] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <strong className="block text-sm font-semibold text-[#08243a]">
@@ -498,7 +660,7 @@ export default function StatusPage() {
                             type="button"
                             disabled={actionBusyId === row.id}
                             onClick={() => void handleCreatePayment(row.id, 'MIDTRANS_SNAP')}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#c82e1c] disabled:opacity-60"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 text-xs font-semibold text-white hover:bg-[#c82e1c] disabled:opacity-60"
                           >
                             <ShieldCheck size={14} aria-hidden="true" />
                             <span>Bayar Midtrans Snap</span>
@@ -507,7 +669,7 @@ export default function StatusPage() {
                             type="button"
                             disabled={actionBusyId === row.id}
                             onClick={() => void handleCreatePayment(row.id, 'VIRTUAL_ACCOUNT')}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#e53b27] disabled:opacity-60"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 text-xs font-semibold text-white hover:bg-[#e53b27] disabled:opacity-60"
                           >
                             <CreditCard size={14} aria-hidden="true" />
                             <span>Midtrans VA BNI</span>
@@ -516,7 +678,7 @@ export default function StatusPage() {
                             type="button"
                             disabled={actionBusyId === row.id}
                             onClick={() => void handleCreatePayment(row.id, 'QRIS')}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-60"
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-60"
                           >
                             <QrCode size={14} aria-hidden="true" />
                             <span>Midtrans QRIS</span>
@@ -524,7 +686,14 @@ export default function StatusPage() {
                         </div>
                       </div>
 
-                      {latestPayment && latestPayment.status === 'PENDING' && (
+                      {isExpiredInvoice && (
+                        <div className="mt-3 border-t border-amber-200 pt-3 text-xs font-medium text-amber-800">
+                          Tagihan sebelumnya ({latestPayment.midtransOrderId}) sudah kedaluwarsa.
+                          Silakan klik salah satu metode pembayaran di atas untuk menerbitkan invoice baru.
+                        </div>
+                      )}
+
+                      {latestPayment && latestPayment.status === 'PENDING' && !isExpiredInvoice && (
                         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
                           <div className="flex items-center gap-4">
                             {latestPayment.qrisUrl && (
@@ -535,16 +704,42 @@ export default function StatusPage() {
                               />
                             )}
                             <div>
-                              <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#e53b27]">
+                              <span className="mono-num text-xs font-semibold text-[#e53b27]">
                                 Order {latestPayment.midtransOrderId} · {latestPayment.method}
                               </span>
-                              <p className="mt-0.5 text-sm font-bold text-[#08243a]">
-                                {latestPayment.vaNumber
-                                  ? `VA ${latestPayment.vaBank || 'BNI'}: ${latestPayment.vaNumber}`
-                                  : latestPayment.qrisUrl
-                                    ? 'Pindai QRIS Midtrans dengan e-Wallet / m-Banking'
-                                    : 'Siap dibayar melalui Midtrans Snap'}
-                              </p>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-bold text-[#08243a]">
+                                  {latestPayment.vaNumber
+                                    ? `VA ${latestPayment.vaBank || 'BNI'}: ${latestPayment.vaNumber}`
+                                    : latestPayment.qrisUrl
+                                      ? 'Pindai QRIS Midtrans dengan e-Wallet / m-Banking'
+                                      : 'Siap dibayar melalui Midtrans Snap'}
+                                </p>
+                                {latestPayment.vaNumber && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void copyText(
+                                        `va-${latestPayment.id}`,
+                                        latestPayment.vaNumber || '',
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                                  >
+                                    {copiedKey === `va-${latestPayment.id}` ? (
+                                      <>
+                                        <Check size={12} className="text-[#1f5c43]" />
+                                        <span>Tersalin</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy size={12} />
+                                        <span>Salin VA</span>
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
                               <p className="mono-num text-xs text-slate-500">
                                 Nominal: Rp {latestPayment.amount.toLocaleString('id-ID')} ·{' '}
                                 {latestPayment.provider === 'MIDTRANS'
@@ -564,7 +759,7 @@ export default function StatusPage() {
                                   <button
                                     type="button"
                                     onClick={() => openSnapPopup(latestPayment)}
-                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#c82e1c]"
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 text-xs font-semibold text-white hover:bg-[#c82e1c]"
                                   >
                                     <span>Buka Pop-up Snap</span>
                                   </button>
@@ -574,7 +769,7 @@ export default function StatusPage() {
                                     href={latestPayment.snapRedirectUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
                                   >
                                     <span>Halaman Midtrans</span>
                                     <ExternalLink size={13} aria-hidden="true" />
@@ -586,7 +781,7 @@ export default function StatusPage() {
                                   onClick={() =>
                                     void syncMidtransOrder(latestPayment.midtransOrderId)
                                   }
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f5c43] disabled:opacity-60"
+                                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 text-xs font-semibold text-white hover:bg-[#1f5c43] disabled:opacity-60"
                                 >
                                   <RefreshCw size={13} aria-hidden="true" />
                                   <span>Cek Status Midtrans</span>
@@ -597,7 +792,7 @@ export default function StatusPage() {
                                 type="button"
                                 disabled={actionBusyId === latestPayment.id}
                                 onClick={() => void handleConfirmPreviewPayment(latestPayment.id)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f5c43] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#1f5c43] px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
                               >
                                 <CheckCircle2 size={14} aria-hidden="true" />
                                 <span>
@@ -613,10 +808,10 @@ export default function StatusPage() {
                     </div>
                   )}
 
-                  {/* Active / Grade / Certificate Action Strip */}
+                  {/* Active / Grade / Certificate Strip */}
                   {(row.cardNumber || row.grade || row.certificate) && (
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-                      <div className="flex flex-wrap items-center gap-4 text-xs">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3">
+                      <div className="text-xs">
                         {row.grade ? (
                           <div>
                             <span className="text-slate-500">Nilai Akhir: </span>
@@ -639,7 +834,7 @@ export default function StatusPage() {
                           <button
                             type="button"
                             onClick={() => setCardModal(row)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
                           >
                             <BadgeCheck size={14} aria-hidden="true" />
                             <span>Kartu Praktikum</span>
@@ -648,7 +843,7 @@ export default function StatusPage() {
                         {row.certificate && (
                           <Link
                             href={`/verify/${encodeURIComponent(row.certificate.id)}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#e53b27]"
+                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3 text-xs font-semibold text-white hover:bg-[#e53b27]"
                           >
                             <Award size={14} aria-hidden="true" />
                             <span>Sertifikat PQC + SBT</span>
@@ -672,7 +867,7 @@ export default function StatusPage() {
           aria-label="Kartu Praktikum"
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6">
             <div className="no-print mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <span className="mono-num text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Kartu Peserta Praktikum
@@ -681,7 +876,7 @@ export default function StatusPage() {
                 type="button"
                 onClick={() => setCardModal(null)}
                 aria-label="Tutup kartu"
-                className="rounded-md p-1 text-slate-500 hover:bg-slate-100"
+                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
               >
                 <X size={18} />
               </button>
