@@ -1,12 +1,40 @@
 import crypto from 'crypto';
+import QRCode from 'qrcode';
 import { NextResponse } from 'next/server';
 import {
   assertCsrfSafe,
   getAuthUser,
   getDb,
+  MockPayment,
   recordAudit,
   saveDb,
+  settlePaymentRecord,
 } from '@/lib/mockDb';
+import {
+  chargeMidtransCoreApi,
+  createMidtransSnapTransaction,
+  getMidtransPublicConfig,
+  getMidtransTransactionStatus,
+  isMidtransConfigured,
+  mapMidtransStatus,
+} from '@/lib/midtrans';
+
+export async function GET(request: Request) {
+  const user = getAuthUser(request);
+  if (!user) {
+    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  }
+
+  const db = getDb();
+  const payments = db.payments
+    .filter((p) => (user.role === 'MAHASISWA' ? p.userId === user.id : true))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return NextResponse.json({
+    midtrans: getMidtransPublicConfig(),
+    payments,
+  });
+}
 
 export async function POST(request: Request) {
   if (!assertCsrfSafe(request)) {
@@ -20,14 +48,55 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => null)) as {
     registrationId?: string;
-    method?: 'VIRTUAL_ACCOUNT' | 'QRIS';
+    method?: 'MIDTRANS_SNAP' | 'VIRTUAL_ACCOUNT' | 'QRIS';
     vaBank?: string;
     confirmPaymentId?: string;
+    syncOrderId?: string;
   } | null;
 
   const db = getDb();
 
-  // Confirm a pending VA/QRIS payment (settlement simulation for sandbox / preview)
+  // 1. Sync live transaction status from Midtrans API
+  if (body?.syncOrderId) {
+    const payment = db.payments.find((p) => p.midtransOrderId === body.syncOrderId);
+    if (!payment) {
+      return NextResponse.json({ message: 'Order Midtrans tidak ditemukan' }, { status: 404 });
+    }
+    if (payment.userId !== user.id && user.role !== 'KEPALA_LAB' && user.role !== 'DEKANAT') {
+      return NextResponse.json({ message: 'Akses pembayaran ditolak' }, { status: 403 });
+    }
+    if (!isMidtransConfigured()) {
+      return NextResponse.json(
+        { message: 'MIDTRANS_SERVER_KEY belum dikonfigurasi pada server' },
+        { status: 400 },
+      );
+    }
+
+    const mtStatus = await getMidtransTransactionStatus(payment.midtransOrderId);
+    const mapped = mapMidtransStatus(mtStatus.transactionStatus, mtStatus.fraudStatus);
+    if (mapped === 'SUCCESS') {
+      const settled = settlePaymentRecord(payment.id, user);
+      return NextResponse.json({
+        syncedStatus: mapped,
+        transactionStatus: mtStatus.transactionStatus,
+        payment: settled?.payment || payment,
+        registration: settled?.registration,
+      });
+    }
+
+    if (mapped === 'FAILED' || mapped === 'EXPIRED') {
+      payment.status = mapped;
+      saveDb(db);
+    }
+
+    return NextResponse.json({
+      syncedStatus: mapped,
+      transactionStatus: mtStatus.transactionStatus,
+      payment,
+    });
+  }
+
+  // 2. Sandbox Preview settlement (only allowed when running without live Midtrans payment provider)
   if (body?.confirmPaymentId) {
     const payment = db.payments.find((p) => p.id === body.confirmPaymentId);
     if (!payment) {
@@ -36,36 +105,23 @@ export async function POST(request: Request) {
     if (payment.userId !== user.id && user.role !== 'KEPALA_LAB' && user.role !== 'DEKANAT') {
       return NextResponse.json({ message: 'Akses pembayaran ditolak' }, { status: 403 });
     }
-    const registration = db.registrations.find((r) => r.id === payment.registrationId);
-    if (!registration) {
+    if (payment.provider === 'MIDTRANS' && isMidtransConfigured()) {
+      return NextResponse.json(
+        {
+          message:
+            'Pembayaran Midtrans live harus diselesaikan melalui pop-up Snap/QRIS atau verifikasi status Midtrans.',
+        },
+        { status: 400 },
+      );
+    }
+    const settled = settlePaymentRecord(payment.id, user);
+    if (!settled) {
       return NextResponse.json({ message: 'Pendaftaran tidak ditemukan' }, { status: 404 });
     }
-    const practicum = db.practicums.find((p) => p.id === registration.practicumId);
-    const student = db.users.find((u) => u.id === registration.userId);
-
-    payment.status = 'SUCCESS';
-    payment.paidAt = new Date().toISOString();
-    registration.status = 'ACTIVE';
-    registration.paidAt = payment.paidAt;
-    if (!registration.cardNumber) {
-      const seq = String(
-        db.registrations.filter((r) => r.practicumId === registration.practicumId && r.cardNumber).length + 1,
-      ).padStart(3, '0');
-      registration.cardNumber = `KP-${new Date().getFullYear()}-${practicum?.code || 'FT'}-${seq}`;
-    }
-
-    recordAudit(
-      user,
-      'PAYMENT_SETTLED',
-      'Payment',
-      payment.id,
-      `Pembayaran ${payment.method} Rp ${payment.amount.toLocaleString('id-ID')} lunas untuk ${student?.nim || payment.userId}. Kartu ${registration.cardNumber} diterbitkan.`,
-    );
-    saveDb(db);
-    return NextResponse.json({ payment, registration });
+    return NextResponse.json(settled);
   }
 
-  // Create a new VA BNI / QRIS payment invoice
+  // 3. Create new Midtrans Snap / VA / QRIS invoice
   const registrationId = body?.registrationId?.trim();
   if (!registrationId) {
     return NextResponse.json({ message: 'registrationId wajib diisi' }, { status: 400 });
@@ -85,45 +141,126 @@ export async function POST(request: Request) {
     );
   }
 
+  const practicum = db.practicums.find((p) => p.id === registration.practicumId);
+  const student = db.users.find((u) => u.id === registration.userId) || user;
+
+  const method: MockPayment['method'] =
+    body?.method === 'MIDTRANS_SNAP' || body?.method === 'QRIS'
+      ? body.method
+      : 'VIRTUAL_ACCOUNT';
+  const requestedBank = body?.vaBank || 'BNI';
+
   const existingPending = db.payments.find(
-    (p) => p.registrationId === registrationId && p.status === 'PENDING',
+    (p) =>
+      p.registrationId === registrationId &&
+      p.status === 'PENDING' &&
+      p.method === method,
   );
   if (existingPending) {
-    return NextResponse.json(existingPending);
+    return NextResponse.json({
+      ...existingPending,
+      midtrans: getMidtransPublicConfig(),
+    });
   }
 
-  const practicum = db.practicums.find((p) => p.id === registration.practicumId);
-  const method: 'VIRTUAL_ACCOUNT' | 'QRIS' = body?.method === 'QRIS' ? 'QRIS' : 'VIRTUAL_ACCOUNT';
-  const vaBank = method === 'VIRTUAL_ACCOUNT' ? body?.vaBank || 'BNI' : undefined;
-  const studentNim = user.nim || '2310511000';
-  const vaNumber =
-    method === 'VIRTUAL_ACCOUNT'
-      ? `8808${studentNim.slice(-8).padStart(8, '0')}${String(Math.floor(1000 + Math.random() * 8999))}`
-      : undefined;
+  const amount = practicum?.fee || 150000;
+  const orderId = `SIPRAM-${practicum?.code || 'PRK'}-${Date.now().toString().slice(-6)}-${crypto
+    .randomBytes(2)
+    .toString('hex')
+    .toUpperCase()}`;
 
-  const payment = {
+  const payment: MockPayment = {
     id: `pay-${crypto.randomUUID().slice(0, 8)}`,
     registrationId,
     userId: registration.userId,
-    amount: practicum?.fee || 150000,
-    status: 'PENDING' as const,
+    amount,
+    status: 'PENDING',
     method,
-    vaBank,
-    vaNumber,
-    midtransOrderId: `SIPRAM-${practicum?.code || 'PRK'}-${Date.now().toString().slice(-6)}`,
+    provider: isMidtransConfigured() ? 'MIDTRANS' : 'SANDBOX_PREVIEW',
+    vaBank: method === 'VIRTUAL_ACCOUNT' ? requestedBank : undefined,
+    midtransOrderId: orderId,
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
   };
 
+  if (isMidtransConfigured()) {
+    try {
+      if (method === 'MIDTRANS_SNAP') {
+        const snap = await createMidtransSnapTransaction({
+          orderId,
+          amount,
+          practicumId: practicum?.id || registration.practicumId,
+          practicumName: practicum?.name || 'Praktikum FT UNKRIS',
+          customerName: student.name,
+          customerEmail: student.email,
+          customerPhone: student.phoneNumber,
+        });
+        payment.snapToken = snap.token;
+        payment.snapRedirectUrl = snap.redirectUrl;
+      } else {
+        const core = await chargeMidtransCoreApi({
+          orderId,
+          amount,
+          method,
+          bank: requestedBank,
+          practicumId: practicum?.id || registration.practicumId,
+          practicumName: practicum?.name || 'Praktikum FT UNKRIS',
+          customerName: student.name,
+          customerEmail: student.email,
+          customerPhone: student.phoneNumber,
+        });
+        payment.midtransTransactionId = core.transactionId;
+        payment.vaBank = core.vaBank;
+        payment.vaNumber = core.vaNumber;
+        payment.qrisUrl = core.qrisUrl;
+        payment.qrisString = core.qrisString;
+      }
+    } catch (err) {
+      return NextResponse.json(
+        {
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Gagal membuat transaksi ke Midtrans API',
+        },
+        { status: 502 },
+      );
+    }
+  } else {
+    // Sandbox preview fallback when MIDTRANS_SERVER_KEY has not yet been provided
+    if (method === 'VIRTUAL_ACCOUNT') {
+      const studentNim = student.nim || '2310511000';
+      payment.vaNumber = `8808${studentNim.slice(-8).padStart(8, '0')}${String(
+        Math.floor(1000 + Math.random() * 8999),
+      )}`;
+    } else if (method === 'QRIS') {
+      const qrisPayload = `00020101021226620014ID.CO.MIDTRANS.WWW01189360091430000000000215${orderId}53033605406${amount}5802ID5915LAB FT UNKRIS6007JAKARTA6304`;
+      payment.qrisString = qrisPayload;
+      payment.qrisUrl = await QRCode.toDataURL(qrisPayload, {
+        width: 220,
+        margin: 1,
+        color: { dark: '#08243a', light: '#ffffff' },
+      });
+    } else {
+      payment.snapToken = `sandbox-snap-${crypto.randomBytes(8).toString('hex')}`;
+    }
+  }
+
   db.payments.unshift(payment);
   recordAudit(
     user,
-    'CREATE_PAYMENT',
+    'CREATE_MIDTRANS_PAYMENT',
     'Payment',
     payment.id,
-    `Membuat tagihan ${method} ${vaBank || ''} (${payment.midtransOrderId})`,
+    `Membuat tagihan ${payment.provider} ${method} (${orderId}) Rp ${amount.toLocaleString('id-ID')}`,
   );
   saveDb(db);
 
-  return NextResponse.json(payment, { status: 201 });
+  return NextResponse.json(
+    {
+      ...payment,
+      midtrans: getMidtransPublicConfig(),
+    },
+    { status: 201 },
+  );
 }

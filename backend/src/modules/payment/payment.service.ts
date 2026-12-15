@@ -99,6 +99,32 @@ export class PaymentService {
     try {
       let midtransResponse: any;
 
+      // Also prepare Snap token so frontend can use Snap.js pop-up
+      let snapToken: string | undefined;
+      let snapRedirectUrl: string | undefined;
+      try {
+        const snapTx = await this.snap.createTransaction({
+          transaction_details: { order_id: orderId, gross_amount: amount },
+          customer_details: {
+            first_name: registration.user.name,
+            email: registration.user.email,
+            phone: registration.user.phoneNumber,
+          },
+          item_details: [
+            {
+              id: registration.practicum.id,
+              price: amount,
+              quantity: 1,
+              name: `Praktikum ${registration.practicum.name}`,
+            },
+          ],
+        });
+        snapToken = snapTx?.token;
+        snapRedirectUrl = snapTx?.redirect_url;
+      } catch {
+        // Non-fatal when Core API charge succeeded
+      }
+
       if (dto.method === PaymentMethod.VIRTUAL_ACCOUNT) {
         // FR-PAY-01: Generate VA
         midtransResponse = await this.coreApi.charge({
@@ -108,7 +134,7 @@ export class PaymentService {
             gross_amount: amount,
           },
           bank_transfer: {
-            bank: dto.bank || 'bca',
+            bank: dto.bank || 'bni',
           },
           customer_details: {
             first_name: registration.user.name,
@@ -134,7 +160,7 @@ export class PaymentService {
           data: {
             vaNumber,
             vaBank,
-            midtransToken: midtransResponse.transaction_id,
+            midtransToken: snapToken || midtransResponse.transaction_id,
           },
         });
 
@@ -142,6 +168,8 @@ export class PaymentService {
           ...payment,
           vaNumber,
           vaBank,
+          snapToken,
+          snapRedirectUrl,
           amount,
           expiredAt: payment.expiredAt,
         };
@@ -167,13 +195,15 @@ export class PaymentService {
           where: { id: payment.id },
           data: {
             qrisCode,
-            midtransToken: midtransResponse.transaction_id,
+            midtransToken: snapToken || midtransResponse.transaction_id,
           },
         });
 
         return {
           ...payment,
           qrisCode,
+          snapToken,
+          snapRedirectUrl,
           amount,
           expiredAt: payment.expiredAt,
         };
@@ -192,8 +222,12 @@ export class PaymentService {
    * FR-PAY-03 & FR-PAY-04: Handle Midtrans webhook
    */
   async handleWebhook(webhookData: MidtransWebhookDto) {
-    // FR-PAY-03: Verify signature
-    const serverKey = this.config.get<string>('MIDTRANS_SERVER_KEY', '');
+    // FR-PAY-03: Verify signature with constant-time comparison
+    const serverKey = this.config.get<string>('MIDTRANS_SERVER_KEY', '').trim();
+    if (!serverKey || !webhookData.signature_key) {
+      throw new BadRequestException('Signature webhook tidak valid');
+    }
+
     const expectedSignature = crypto
       .createHash('sha512')
       .update(
@@ -201,7 +235,12 @@ export class PaymentService {
       )
       .digest('hex');
 
-    if (expectedSignature !== webhookData.signature_key) {
+    const expectedBuf = Buffer.from(expectedSignature, 'utf8');
+    const providedBuf = Buffer.from(webhookData.signature_key.trim().toLowerCase(), 'utf8');
+    if (
+      expectedBuf.length !== providedBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, providedBuf)
+    ) {
       throw new BadRequestException('Signature webhook tidak valid');
     }
 

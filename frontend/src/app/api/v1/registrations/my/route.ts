@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthUser, getDb } from '@/lib/mockDb';
+import { getMidtransPublicConfig } from '@/lib/midtrans';
 
 export async function GET(request: Request) {
   const user = getAuthUser(request);
@@ -8,6 +9,7 @@ export async function GET(request: Request) {
   }
 
   const db = getDb();
+  const midtrans = getMidtransPublicConfig();
   const rows = db.registrations
     .filter((r) => r.userId === user.id)
     .sort((a, b) => new Date(b.registeredAt).getTime() - new Date(a.registeredAt).getTime())
@@ -37,6 +39,7 @@ export async function GET(request: Request) {
             }
           : null,
         payments,
+        midtrans,
         grade,
         certificate: certificate
           ? {

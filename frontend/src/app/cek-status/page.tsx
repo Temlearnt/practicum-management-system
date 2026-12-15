@@ -10,20 +10,35 @@ import {
   CircleAlert,
   ClipboardList,
   CreditCard,
+  ExternalLink,
   Printer,
+  QrCode,
   RefreshCw,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
 
+type MidtransConfig = {
+  configured: boolean;
+  isProduction: boolean;
+  clientKey: string;
+  snapScriptUrl: string;
+};
+
 type Payment = {
   id: string;
   amount: number;
   status: string;
-  method: string;
+  method: 'MIDTRANS_SNAP' | 'VIRTUAL_ACCOUNT' | 'QRIS';
+  provider?: 'MIDTRANS' | 'SANDBOX_PREVIEW';
   vaBank?: string;
   vaNumber?: string;
+  qrisUrl?: string;
+  qrisString?: string;
+  snapToken?: string;
+  snapRedirectUrl?: string;
   midtransOrderId: string;
 };
 
@@ -46,6 +61,7 @@ type Registration = {
   registeredAt: string;
   practicum: { code: string; name: string; department: string; fee: number | string; rumpun?: string };
   payments?: Payment[];
+  midtrans?: MidtransConfig;
   grade?: Grade | null;
   certificate?: {
     id: string;
@@ -58,9 +74,21 @@ type Registration = {
   attendanceSummary?: { present: number; totalSessions: number };
 };
 
+interface SnapGlobal {
+  pay: (
+    token: string,
+    callbacks?: {
+      onSuccess?: () => void;
+      onPending?: () => void;
+      onError?: () => void;
+      onClose?: () => void;
+    },
+  ) => void;
+}
+
 const statusLabel: Record<string, string> = {
   PENDING: 'Menunggu persetujuan Kalab',
-  APPROVED: 'Disetujui · Siap Bayar',
+  APPROVED: 'Disetujui · Siap Bayar Midtrans',
   PAID: 'Pembayaran lunas',
   ACTIVE: 'Aktif mengikuti praktikum',
   REJECTED: 'Belum disetujui',
@@ -75,9 +103,20 @@ const gradeStatusLabel: Record<string, string> = {
   DEKANAT_VERIFIED: 'Disahkan Dekanat',
 };
 
+function isSafeHttpsUrl(url?: string): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export default function StatusPage() {
   const { user, loading: authLoading } = useAuth();
   const [rows, setRows] = useState<Registration[]>([]);
+  const [midtransCfg, setMidtransCfg] = useState<MidtransConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -94,7 +133,10 @@ export default function StatusPage() {
     try {
       const response = await apiFetch('/registrations/my');
       if (!response.ok) throw new Error(await readApiError(response));
-      setRows(await response.json());
+      const data = (await response.json()) as Registration[];
+      setRows(data);
+      const mt = data.find((r) => r.midtrans)?.midtrans || null;
+      setMidtransCfg(mt);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Status belum dapat dimuat.');
     } finally {
@@ -108,7 +150,71 @@ export default function StatusPage() {
     }
   }, [authLoading, load]);
 
-  async function handleCreatePayment(registrationId: string, method: 'VIRTUAL_ACCOUNT' | 'QRIS') {
+  // Dynamically load Midtrans Snap.js when configured with clientKey
+  useEffect(() => {
+    if (!midtransCfg?.configured || !midtransCfg.clientKey || !midtransCfg.snapScriptUrl) {
+      return;
+    }
+    const existing = document.getElementById('midtrans-snap-script');
+    if (existing) return;
+    const script = document.createElement('script');
+    script.id = 'midtrans-snap-script';
+    script.src = midtransCfg.snapScriptUrl;
+    script.setAttribute('data-client-key', midtransCfg.clientKey);
+    script.async = true;
+    document.body.appendChild(script);
+  }, [midtransCfg]);
+
+  async function syncMidtransOrder(orderId: string) {
+    setActionBusyId(orderId);
+    setError('');
+    try {
+      const res = await apiFetch('/payments', {
+        method: 'POST',
+        body: JSON.stringify({ syncOrderId: orderId }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.message || 'Gagal sinkronisasi status Midtrans.');
+      if (body?.syncedStatus === 'SUCCESS') {
+        setNotice('Pembayaran Midtrans terkonfirmasi lunas dan Kartu Praktikum diterbitkan.');
+      } else {
+        setNotice(`Status transaksi Midtrans saat ini: ${body?.transactionStatus || 'PENDING'}.`);
+      }
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memeriksa status Midtrans.');
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
+  function openSnapPopup(payment: Payment) {
+    const snap = (window as unknown as { snap?: SnapGlobal }).snap;
+    if (snap && payment.snapToken && payment.provider === 'MIDTRANS') {
+      snap.pay(payment.snapToken, {
+        onSuccess: () => {
+          void syncMidtransOrder(payment.midtransOrderId);
+        },
+        onPending: () => {
+          setNotice('Transaksi Midtrans tercatat menunggu pembayaran. Silakan selesaikan instruksi pembayaran.');
+          void load();
+        },
+        onError: () => {
+          setError('Pembayaran Midtrans tidak berhasil diproses.');
+        },
+        onClose: () => {
+          void load();
+        },
+      });
+      return true;
+    }
+    return false;
+  }
+
+  async function handleCreatePayment(
+    registrationId: string,
+    method: 'MIDTRANS_SNAP' | 'VIRTUAL_ACCOUNT' | 'QRIS',
+  ) {
     setActionBusyId(registrationId);
     setError('');
     setNotice('');
@@ -118,16 +224,33 @@ export default function StatusPage() {
         body: JSON.stringify({ registrationId, method, vaBank: 'BNI' }),
       });
       if (!res.ok) throw new Error(await readApiError(res));
-      setNotice('Tagihan pembayaran berhasil dibuat. Silakan selesaikan pembayaran.');
+      const created = (await res.json()) as Payment & { midtrans?: MidtransConfig };
+      if (created.midtrans) setMidtransCfg(created.midtrans);
+
       await load();
+
+      if (method === 'MIDTRANS_SNAP' && created.provider === 'MIDTRANS' && created.snapToken) {
+        const opened = openSnapPopup(created);
+        if (!opened) {
+          setNotice(
+            'Token Midtrans Snap dibuat. Klik "Buka Pop-up Snap" atau gunakan tautan pembayaran Midtrans.',
+          );
+        }
+      } else {
+        setNotice(
+          created.provider === 'MIDTRANS'
+            ? `Transaksi Midtrans (${created.midtransOrderId}) berhasil dibuat.`
+            : `Tagihan Midtrans Sandbox Preview (${created.midtransOrderId}) siap dikonfirmasi.`,
+        );
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuat tagihan.');
+      setError(err instanceof Error ? err.message : 'Gagal membuat tagihan Midtrans.');
     } finally {
       setActionBusyId(null);
     }
   }
 
-  async function handleConfirmPayment(paymentId: string) {
+  async function handleConfirmPreviewPayment(paymentId: string) {
     setActionBusyId(paymentId);
     setError('');
     setNotice('');
@@ -148,16 +271,16 @@ export default function StatusPage() {
 
   return (
     <div className="portal-subpage">
-      <div className="subpage-kicker no-print">SIPRAM · Cek Status</div>
+      <div className="subpage-kicker no-print">SIPRAM · Cek Status & Midtrans</div>
       <div className="subpage-heading no-print">
         <div>
-          <span className="eyebrow">Pembaruan Pendaftaran & Nilai</span>
+          <span className="eyebrow">Pembaruan Pendaftaran, Pembayaran & Nilai</span>
           <h1>
             Cek status <span>praktikum.</span>
           </h1>
           <p>
-            Pantau persetujuan Kepala Lab, pembayaran VA BNI / QRIS, Kartu Praktikum, presensi,
-            nilai berjenjang, dan sertifikat PQC.
+            Selesaikan pembayaran via Midtrans (Snap, Virtual Account BNI, atau QRIS), cetak Kartu
+            Praktikum, dan pantau pengesahan nilai hingga sertifikat PQC terbit.
           </p>
         </div>
         <div className="subpage-symbol">
@@ -174,17 +297,29 @@ export default function StatusPage() {
       <div className="portal-card status-card no-print">
         <div className="portal-card-title">
           <span>Riwayat Pendaftaran Saya</span>
-          {user && (
-            <button
-              type="button"
-              className="icon-button"
-              onClick={() => void load()}
-              disabled={loading}
-              aria-label="Muat ulang"
-            >
-              <RefreshCw size={15} className={loading ? 'spin-icon' : ''} aria-hidden="true" />
-            </button>
-          )}
+          <div className="flex items-center gap-3">
+            {midtransCfg && (
+              <span className="mono-num text-[11px] font-semibold text-slate-500">
+                Midtrans:{' '}
+                {midtransCfg.configured
+                  ? midtransCfg.isProduction
+                    ? 'Production'
+                    : 'Sandbox Live'
+                  : 'Mode Preview Lokal'}
+              </span>
+            )}
+            {user && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => void load()}
+                disabled={loading}
+                aria-label="Muat ulang"
+              >
+                <RefreshCw size={15} className={loading ? 'spin-icon' : ''} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         {authLoading || (user && loading) ? (
@@ -193,7 +328,7 @@ export default function StatusPage() {
           <div className="empty-state">
             <CircleAlert size={22} aria-hidden="true" />
             <h2>Masuk untuk melihat status</h2>
-            <p>Status pendaftaran, pembayaran VA, dan kartu praktikum terhubung dengan akunmu.</p>
+            <p>Status pendaftaran, pembayaran Midtrans, dan kartu praktikum terhubung dengan akunmu.</p>
             <Link href="/login" className="button button-primary">
               <span>Masuk Portal</span>
               <ArrowRight size={15} aria-hidden="true" />
@@ -260,68 +395,130 @@ export default function StatusPage() {
                     </div>
                   </div>
 
-                  {/* Payment Action Box when Approved */}
+                  {/* Midtrans Payment Action Box when Approved */}
                   {row.status === 'APPROVED' && (
                     <div className="mt-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
-                      {!latestPayment || latestPayment.status !== 'PENDING' ? (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <strong className="block text-sm font-semibold text-[#08243a]">
-                              Pendaftaran Disetujui Kepala Lab
-                            </strong>
-                            <p className="text-xs text-slate-600">
-                              Buat tagihan Virtual Account BNI atau QRIS untuk mengaktifkan Kartu
-                              Praktikum.
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              disabled={actionBusyId === row.id}
-                              onClick={() => void handleCreatePayment(row.id, 'VIRTUAL_ACCOUNT')}
-                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#e53b27] disabled:opacity-60"
-                            >
-                              <CreditCard size={14} aria-hidden="true" />
-                              <span>Buat VA BNI</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionBusyId === row.id}
-                              onClick={() => void handleCreatePayment(row.id, 'QRIS')}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-60"
-                            >
-                              <span>Buat QRIS</span>
-                            </button>
-                          </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <strong className="block text-sm font-semibold text-[#08243a]">
+                            Pembayaran Midtrans · Fakultas Teknik UNKRIS
+                          </strong>
+                          <p className="text-xs text-slate-600">
+                            Pilih metode pembayaran Midtrans untuk mengaktifkan Kartu Praktikum.
+                          </p>
                         </div>
-                      ) : (
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#e53b27]">
-                              Menunggu Pembayaran · {latestPayment.method}
-                            </span>
-                            <p className="mt-0.5 text-sm font-bold text-[#08243a]">
-                              {latestPayment.vaNumber
-                                ? `VA ${latestPayment.vaBank || 'BNI'}: ${latestPayment.vaNumber}`
-                                : `Order QRIS: ${latestPayment.midtransOrderId}`}
-                            </p>
-                            <p className="mono-num text-xs text-slate-500">
-                              Nominal: Rp {latestPayment.amount.toLocaleString('id-ID')}
-                            </p>
-                          </div>
+                        <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
-                            disabled={actionBusyId === latestPayment.id}
-                            onClick={() => void handleConfirmPayment(latestPayment.id)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-4 py-2 text-xs font-semibold text-white hover:bg-[#c82e1c] disabled:opacity-60"
+                            disabled={actionBusyId === row.id}
+                            onClick={() => void handleCreatePayment(row.id, 'MIDTRANS_SNAP')}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#c82e1c] disabled:opacity-60"
                           >
-                            <CheckCircle2 size={14} aria-hidden="true" />
-                            <span>
-                              {actionBusyId === latestPayment.id
-                                ? 'Memproses…'
-                                : 'Konfirmasi Bayar VA/QRIS'}
-                            </span>
+                            <ShieldCheck size={14} aria-hidden="true" />
+                            <span>Bayar Midtrans Snap</span>
                           </button>
+                          <button
+                            type="button"
+                            disabled={actionBusyId === row.id}
+                            onClick={() => void handleCreatePayment(row.id, 'VIRTUAL_ACCOUNT')}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#e53b27] disabled:opacity-60"
+                          >
+                            <CreditCard size={14} aria-hidden="true" />
+                            <span>Midtrans VA BNI</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusyId === row.id}
+                            onClick={() => void handleCreatePayment(row.id, 'QRIS')}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-60"
+                          >
+                            <QrCode size={14} aria-hidden="true" />
+                            <span>Midtrans QRIS</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {latestPayment && latestPayment.status === 'PENDING' && (
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
+                          <div className="flex items-center gap-4">
+                            {latestPayment.qrisUrl && (
+                              <img
+                                src={latestPayment.qrisUrl}
+                                alt={`QRIS Midtrans ${latestPayment.midtransOrderId}`}
+                                className="h-24 w-24 rounded-lg border border-slate-200 bg-white p-1"
+                              />
+                            )}
+                            <div>
+                              <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#e53b27]">
+                                Order {latestPayment.midtransOrderId} · {latestPayment.method}
+                              </span>
+                              <p className="mt-0.5 text-sm font-bold text-[#08243a]">
+                                {latestPayment.vaNumber
+                                  ? `VA ${latestPayment.vaBank || 'BNI'}: ${latestPayment.vaNumber}`
+                                  : latestPayment.qrisUrl
+                                    ? 'Pindai QRIS Midtrans dengan e-Wallet / m-Banking'
+                                    : 'Siap dibayar melalui Midtrans Snap'}
+                              </p>
+                              <p className="mono-num text-xs text-slate-500">
+                                Nominal: Rp {latestPayment.amount.toLocaleString('id-ID')} ·{' '}
+                                {latestPayment.provider === 'MIDTRANS'
+                                  ? 'Midtrans Live'
+                                  : 'Simulasi Sandbox Lokal'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {latestPayment.provider === 'MIDTRANS' ? (
+                              <>
+                                {latestPayment.snapToken && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openSnapPopup(latestPayment)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#e53b27] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#c82e1c]"
+                                  >
+                                    <span>Buka Pop-up Snap</span>
+                                  </button>
+                                )}
+                                {isSafeHttpsUrl(latestPayment.snapRedirectUrl) && (
+                                  <a
+                                    href={latestPayment.snapRedirectUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                                  >
+                                    <span>Halaman Midtrans</span>
+                                    <ExternalLink size={13} aria-hidden="true" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={actionBusyId === latestPayment.midtransOrderId}
+                                  onClick={() =>
+                                    void syncMidtransOrder(latestPayment.midtransOrderId)
+                                  }
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#08243a] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#1f5c43] disabled:opacity-60"
+                                >
+                                  <RefreshCw size={13} aria-hidden="true" />
+                                  <span>Cek Status Midtrans</span>
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={actionBusyId === latestPayment.id}
+                                onClick={() => void handleConfirmPreviewPayment(latestPayment.id)}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f5c43] px-4 py-2 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                              >
+                                <CheckCircle2 size={14} aria-hidden="true" />
+                                <span>
+                                  {actionBusyId === latestPayment.id
+                                    ? 'Memproses…'
+                                    : 'Simulasi Bayar Lunas'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -444,7 +641,7 @@ export default function StatusPage() {
                 </div>
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate-500">Status</dt>
-                  <dd className="font-semibold text-[#1f5c43]">TERVERIFIKASI LUNAS</dd>
+                  <dd className="font-semibold text-[#1f5c43]">TERVERIFIKASI LUNAS (MIDTRANS)</dd>
                 </div>
               </dl>
             </div>

@@ -108,10 +108,16 @@ export interface MockPayment {
   userId: string;
   amount: number;
   status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'REFUNDED';
-  method: 'VIRTUAL_ACCOUNT' | 'QRIS';
+  method: 'MIDTRANS_SNAP' | 'VIRTUAL_ACCOUNT' | 'QRIS';
+  provider?: 'MIDTRANS' | 'SANDBOX_PREVIEW';
   vaBank?: string;
   vaNumber?: string;
+  qrisUrl?: string;
+  qrisString?: string;
+  snapToken?: string;
+  snapRedirectUrl?: string;
   midtransOrderId: string;
+  midtransTransactionId?: string;
   createdAt: string;
   paidAt?: string;
   expiresAt?: string;
@@ -1038,6 +1044,49 @@ export function recordAudit(
   if (db.auditLogs.length > 200) {
     db.auditLogs.length = 200;
   }
+}
+
+export function settlePaymentRecord(
+  paymentId: string,
+  actor?: MockUser,
+): { payment: MockPayment; registration: MockRegistration } | null {
+  const db = getDb();
+  const payment = db.payments.find((p) => p.id === paymentId);
+  if (!payment) return null;
+  const registration = db.registrations.find((r) => r.id === payment.registrationId);
+  if (!registration) return null;
+
+  const practicum = db.practicums.find((p) => p.id === registration.practicumId);
+  const student = db.users.find((u) => u.id === registration.userId);
+
+  if (payment.status !== 'SUCCESS') {
+    payment.status = 'SUCCESS';
+    payment.paidAt = new Date().toISOString();
+    registration.status = 'ACTIVE';
+    registration.paidAt = payment.paidAt;
+    if (!registration.cardNumber) {
+      const seq = String(
+        db.registrations.filter(
+          (r) => r.practicumId === registration.practicumId && r.cardNumber,
+        ).length + 1,
+      ).padStart(3, '0');
+      registration.cardNumber = `KP-${new Date().getFullYear()}-${practicum?.code || 'FT'}-${seq}`;
+    }
+
+    const actorUser = actor || student;
+    if (actorUser) {
+      recordAudit(
+        actorUser,
+        'MIDTRANS_PAYMENT_SETTLED',
+        'Payment',
+        payment.id,
+        `Pembayaran ${payment.method} (${payment.midtransOrderId}) Rp ${payment.amount.toLocaleString('id-ID')} lunas untuk ${student?.nim || payment.userId}. Kartu ${registration.cardNumber} diterbitkan.`,
+      );
+    }
+    saveDb(db);
+  }
+
+  return { payment, registration };
 }
 
 export function issueOrUpdateCertificate(
