@@ -12,24 +12,28 @@ import {
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
+import { CardListSkeleton } from '@/components/Skeleton';
 
 type Practicum = {
   id: string;
   code: string;
   name: string;
+  description?: string;
   department: string;
   rumpun?: string;
   credits: number;
   quota: number;
   fee: string | number;
   status: string;
-  _count?: { registrations: number };
+  _count?: { registrations: number; sessions?: number };
 };
 
 const RUMPUN_FILTERS = ['Semua', 'ELITS', 'ARSIP', 'MENTRI', 'FISKAL'] as const;
 
 export default function RegistrationPage() {
   const { user, loading: authLoading } = useAuth();
+  const { showToast } = useToast();
   const [items, setItems] = useState<Practicum[]>([]);
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
@@ -40,13 +44,8 @@ export default function RegistrationPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-
     setLoading(true);
+    setError('');
     apiFetch('/practicums?status=ACTIVE')
       .then(async (response) => {
         if (!response.ok) throw new Error(await readApiError(response));
@@ -55,13 +54,13 @@ export default function RegistrationPage() {
       .then((data: Practicum[]) => {
         const list = Array.isArray(data) ? data : [];
         setItems(list);
-        if (list[0]) setSelected(list[0].id);
+        if (list[0]) setSelected((prev) => prev || list[0].id);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : 'Daftar praktikum belum dapat dimuat.'),
       )
       .finally(() => setLoading(false));
-  }, [authLoading, user]);
+  }, []);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -83,9 +82,11 @@ export default function RegistrationPage() {
     [items, filteredItems, selected],
   );
 
+  const isStaff = Boolean(user && user.role !== 'MAHASISWA');
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!selectedItem) return;
+    if (!selectedItem || !user || user.role !== 'MAHASISWA') return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -95,11 +96,26 @@ export default function RegistrationPage() {
         body: JSON.stringify({ practicumId: selectedItem.id }),
       });
       if (!response.ok) throw new Error(await readApiError(response));
-      setMessage(
-        `Pendaftaran ${selectedItem.code} (${selectedItem.name}) berhasil dikirim. Cek status pendaftaran untuk persetujuan Kalab dan pembayaran Midtrans.`,
+      const successText = `Pendaftaran ${selectedItem.code} (${selectedItem.name}) berhasil dikirim. Cek status pendaftaran untuk persetujuan Kalab dan pembayaran Midtrans.`;
+      setMessage(successText);
+      showToast('Pendaftaran praktikum berhasil dikirim.', 'success', selectedItem.code);
+      setItems((prev) =>
+        prev.map((it) =>
+          it.id === selectedItem.id
+            ? {
+                ...it,
+                _count: {
+                  ...it._count,
+                  registrations: (it._count?.registrations ?? 0) + 1,
+                },
+              }
+            : it,
+        ),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Pendaftaran belum dapat diproses.');
+      const msg = err instanceof Error ? err.message : 'Pendaftaran belum dapat diproses.';
+      setError(msg);
+      showToast(msg, 'error', 'Gagal Mendaftar');
     } finally {
       setBusy(false);
     }
@@ -115,8 +131,8 @@ export default function RegistrationPage() {
             Registrasi <span>praktikum.</span>
           </h1>
           <p>
-            Cari berdasarkan rumpun laboratorium atau kode mata kuliah, pilih praktikum aktif, lalu
-            pantau persetujuan dan tagihan Midtrans di Cek Status.
+            Jelajahi mata praktikum aktif dari 4 rumpun laboratorium (ELITS, ARSIP, MENTRI,
+            FISKAL). Masuk sebagai mahasiswa saat siap mengirim pendaftaran.
           </p>
         </div>
         <div className="subpage-symbol">
@@ -124,40 +140,8 @@ export default function RegistrationPage() {
         </div>
       </div>
 
-      {authLoading || (user && loading) ? (
-        <div className="portal-card">
-          <p className="loading-copy">Memuat daftar praktikum aktif…</p>
-        </div>
-      ) : !user ? (
-        <div className="portal-card">
-          <div className="empty-state">
-            <CircleAlert size={22} aria-hidden="true" />
-            <h2>Masuk untuk melanjutkan</h2>
-            <p>
-              Registrasi praktikum terhubung dengan akun mahasiswa agar status, pembayaran Midtrans,
-              dan Kartu Praktikum tersimpan rapi.
-            </p>
-            <Link href="/login" className="button button-primary">
-              <span>Masuk atau buat akun</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
-      ) : user.role !== 'MAHASISWA' ? (
-        <div className="portal-card">
-          <div className="empty-state">
-            <CircleAlert size={22} aria-hidden="true" />
-            <h2>Akun Pengelola Terdeteksi</h2>
-            <p>
-              Anda masuk sebagai {user.role}. Gunakan Portal Kerja untuk mengelola persetujuan
-              pendaftaran, presensi QR, nilai SIMAK, dan penerbitan sertifikat.
-            </p>
-            <Link href="/portal" className="button button-primary">
-              <span>Buka Portal Kerja</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
+      {loading ? (
+        <CardListSkeleton count={6} />
       ) : items.length === 0 ? (
         <div className="portal-card">
           <div className="empty-state">
@@ -170,7 +154,7 @@ export default function RegistrationPage() {
           {/* Left: Interactive Practicum Browser */}
           <section className="portal-card">
             <div className="portal-card-title">
-              <span>01. Jelajahi Mata Praktikum Aktif</span>
+              <span>01. Jelajahi Mata Praktikum Aktif ({filteredItems.length})</span>
               <ClipboardCheck size={18} aria-hidden="true" />
             </div>
 
@@ -198,7 +182,7 @@ export default function RegistrationPage() {
                       key={rf}
                       type="button"
                       onClick={() => setRumpunFilter(rf)}
-                      className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                      className={`min-h-[38px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
                         active
                           ? 'bg-[#08243a] text-white'
                           : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300 hover:text-[#08243a]'
@@ -254,6 +238,11 @@ export default function RegistrationPage() {
                           {item.name}
                         </h2>
                         <p className="mt-0.5 text-xs text-slate-500">{item.department}</p>
+                        {item.description && (
+                          <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                            {item.description}
+                          </p>
+                        )}
                       </div>
 
                       <div className="shrink-0 text-right">
@@ -338,14 +327,47 @@ export default function RegistrationPage() {
                     </div>
                   )}
 
-                  <button
-                    type="submit"
-                    className="button button-primary w-full"
-                    disabled={busy || !selectedItem}
-                  >
-                    <span>{busy ? 'Mengirim pendaftaran…' : 'Kirim Pendaftaran'}</span>
-                    <ArrowRight size={16} aria-hidden="true" />
-                  </button>
+                  {authLoading ? null : !user ? (
+                    <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs text-slate-600">
+                      <p className="mb-3 flex items-start gap-2 leading-relaxed">
+                        <CircleAlert size={15} className="mt-0.5 shrink-0 text-[#e53b27]" aria-hidden="true" />
+                        <span>Masuk dengan akun mahasiswa untuk mengirim pendaftaran praktikum ini.</span>
+                      </p>
+                      <Link href="/login" className="button button-primary w-full">
+                        <span>Masuk / Daftar Akun</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : isStaff ? (
+                    <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] p-3.5 text-xs text-slate-600">
+                      <p className="mb-3 leading-relaxed">
+                        Anda masuk sebagai <strong>{user.role}</strong>. Gunakan Portal Kerja untuk mengelola kelas dan persetujuan.
+                      </p>
+                      <Link href="/portal" className="button button-primary w-full">
+                        <span>Buka Portal Kerja</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  ) : (
+                    <button
+                      type="submit"
+                      className="button button-primary w-full"
+                      disabled={
+                        busy ||
+                        !selectedItem ||
+                        (selectedItem._count?.registrations ?? 0) >= selectedItem.quota
+                      }
+                    >
+                      <span>
+                        {busy
+                          ? 'Mengirim pendaftaran…'
+                          : (selectedItem._count?.registrations ?? 0) >= selectedItem.quota
+                            ? 'Kuota Penuh'
+                            : 'Kirim Pendaftaran'}
+                      </span>
+                      <ArrowRight size={16} aria-hidden="true" />
+                    </button>
+                  )}
                 </form>
               ) : (
                 <p className="mt-4 text-sm text-slate-500">
@@ -358,6 +380,7 @@ export default function RegistrationPage() {
               <span className="eyebrow">Alur Setelah Daftar</span>
               <h2>Langkah berikutnya</h2>
               <ul>
+                <li>Sistem otomatis memeriksa bentrok jadwal antar sesi praktikum.</li>
                 <li>Kepala Lab memverifikasi kelayakan peserta & kuota ruang.</li>
                 <li>Tagihan Midtrans (Snap, Virtual Account BNI, atau QRIS) aktif di Cek Status.</li>
                 <li>Kartu Praktikum terbit otomatis begitu pelunasan terkonfirmasi.</li>

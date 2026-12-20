@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { AuthUser, useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
 import { getAddress } from 'viem';
 
 type AuthResult = {
@@ -36,6 +37,7 @@ const demoProfiles = [
 export default function LoginPage() {
   const router = useRouter();
   const { setSession } = useAuth();
+  const { showToast } = useToast();
 
   const [creating, setCreating] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
@@ -44,6 +46,8 @@ export default function LoginPage() {
   const [siweBusy, setSiweBusy] = useState(false);
   const [error, setError] = useState('');
   const [forgotNotice, setForgotNotice] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [form, setForm] = useState({ name: '', email: '', nim: '', password: '' });
 
   async function submit(event: FormEvent) {
@@ -69,15 +73,31 @@ export default function LoginPage() {
       const endpoint = creating ? '/auth/register' : '/auth/login/email';
       const payload = creating
         ? { name: form.name, email: form.email, nim: form.nim, password: form.password }
-        : { email: form.email, password: form.password };
+        : {
+            email: form.email,
+            password: form.password,
+            totpCode: mfaRequired ? totpCode.trim() : undefined,
+          };
 
       const response = await apiFetch(endpoint, {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error(await readApiError(response));
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => null)) as {
+          message?: string;
+          mfaRequired?: boolean;
+        } | null;
+        if (errBody?.mfaRequired) {
+          setMfaRequired(true);
+        }
+        throw new Error(errBody?.message || 'Tidak dapat masuk ke akun.');
+      }
       const result = (await response.json()) as AuthResult;
+      setMfaRequired(false);
+      setTotpCode('');
       setSession(result.user, result.accessToken);
+      showToast(`Selamat datang, ${result.user.name}.`, 'success');
       router.push(result.user.role === 'MAHASISWA' ? '/cek-status' : '/portal');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Tidak dapat menghubungi server.');
@@ -263,6 +283,21 @@ export default function LoginPage() {
                 </div>
               </label>
             )}
+            {!creating && !forgotMode && mfaRequired && (
+              <label>
+                Kode Verifikasi 2FA (TOTP 6 digit)
+                <input
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="123456"
+                  className="mono-num tracking-[0.25em]"
+                />
+              </label>
+            )}
             {error && (
               <div className="form-alert" role="alert">
                 {error}
@@ -334,12 +369,15 @@ export default function LoginPage() {
 
           {!creating && !forgotMode && (
             <div className="mt-6 rounded-xl border border-slate-200 bg-[#F8FAFC] p-4">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-xs font-semibold text-[#08243a]">
-                  Isi Cepat Akun Demo Peran
+                  Akun Uji Coba Sandbox Preview
                 </strong>
                 <span className="mono-num text-[11px] text-slate-500">Sandi: Praktikum123!</span>
               </div>
+              <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                Hanya aktif di lingkungan pratinjau/demo untuk menguji tiap peran pengguna.
+              </p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {demoProfiles.map((demo) => (
                   <button

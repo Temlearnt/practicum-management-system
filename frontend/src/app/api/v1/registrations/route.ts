@@ -32,7 +32,9 @@ export async function GET(request: Request) {
       const grade = db.grades.find((g) => g.registrationId === r.id) || null;
       const certificate =
         db.certificates.find((c) => c.practicumId === r.practicumId && c.userId === r.userId) || null;
-      const attendanceCount = db.attendanceRecords.filter((a) => a.registrationId === r.id).length;
+      const attendanceCount = db.attendanceRecords.filter(
+        (a) => a.registrationId === r.id && (a.status === 'PRESENT' || a.status === 'LATE'),
+      ).length;
 
       return {
         ...r,
@@ -86,17 +88,59 @@ export async function POST(request: Request) {
   }
 
   const existing = db.registrations.find(
-    (r) => r.practicumId === practicumId && r.userId === user.id && r.status !== 'CANCELLED',
+    (r) =>
+      r.practicumId === practicumId &&
+      r.userId === user.id &&
+      r.status !== 'CANCELLED' &&
+      r.status !== 'REJECTED',
   );
   if (existing) {
     return NextResponse.json({ message: 'Anda sudah terdaftar di praktikum ini' }, { status: 409 });
   }
 
   const currentCount = db.registrations.filter(
-    (r) => r.practicumId === practicumId && r.status !== 'CANCELLED' && r.status !== 'REFUNDED',
+    (r) =>
+      r.practicumId === practicumId &&
+      r.status !== 'CANCELLED' &&
+      r.status !== 'REFUNDED' &&
+      r.status !== 'REJECTED',
   ).length;
   if (currentCount >= practicum.quota) {
     return NextResponse.json({ message: 'Kuota praktikum sudah penuh' }, { status: 400 });
+  }
+
+  // Schedule conflict check against student's active/approved/pending practicums
+  const targetSessions = db.sessions.filter((s) => s.practicumId === practicumId);
+  const myActivePracticumIds = new Set(
+    db.registrations
+      .filter(
+        (r) =>
+          r.userId === user.id &&
+          ['PENDING', 'APPROVED', 'PAID', 'ACTIVE'].includes(r.status),
+      )
+      .map((r) => r.practicumId),
+  );
+  if (targetSessions.length > 0 && myActivePracticumIds.size > 0) {
+    const otherSessions = db.sessions.filter((s) => myActivePracticumIds.has(s.practicumId));
+    for (const ts of targetSessions) {
+      const tStart = Date.parse(ts.scheduledAt);
+      if (Number.isNaN(tStart)) continue;
+      const tEnd = tStart + ts.duration * 60_000;
+      for (const os of otherSessions) {
+        const oStart = Date.parse(os.scheduledAt);
+        if (Number.isNaN(oStart)) continue;
+        const oEnd = oStart + os.duration * 60_000;
+        if (tStart < oEnd && oStart < tEnd) {
+          const conflictPrk = db.practicums.find((p) => p.id === os.practicumId);
+          return NextResponse.json(
+            {
+              message: `Jadwal bentrok dengan ${conflictPrk?.name || 'praktikum lain'} (Sesi ${os.sessionNumber}: ${os.title}).`,
+            },
+            { status: 409 },
+          );
+        }
+      }
+    }
   }
 
   const registration = {

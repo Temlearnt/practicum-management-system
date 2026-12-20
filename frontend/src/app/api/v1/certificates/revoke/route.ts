@@ -17,8 +17,8 @@ export async function PATCH(request: Request) {
   if (!user) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
-  if (user.role !== 'DEKANAT' && user.role !== 'KEPALA_LAB') {
-    return NextResponse.json({ message: 'Hanya Dekanat atau Kepala Lab yang dapat mencabut sertifikat' }, { status: 403 });
+  if (user.role !== 'DEKANAT') {
+    return NextResponse.json({ message: 'Hanya Dekanat yang dapat mencabut sertifikat resmi' }, { status: 403 });
   }
 
   const body = (await request.json().catch(() => null)) as {

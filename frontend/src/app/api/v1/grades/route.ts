@@ -57,7 +57,118 @@ export async function POST(request: Request) {
     reportScore?: number;
     examScore?: number;
     feedbackNote?: string;
+    entries?: Array<{
+      nim?: string;
+      registrationId?: string;
+      practicumId?: string;
+      pretestScore?: number;
+      reportScore?: number;
+      examScore?: number;
+      feedbackNote?: string;
+    }>;
   } | null;
+
+  const db = getDb();
+
+  // Bulk grade import mode (CSV parser posts entries array)
+  if (Array.isArray(body?.entries)) {
+    if (body.entries.length === 0) {
+      return NextResponse.json({ message: 'Daftar nilai CSV kosong' }, { status: 400 });
+    }
+    const results: { updated: number; errors: string[] } = { updated: 0, errors: [] };
+    for (let i = 0; i < body.entries.length; i += 1) {
+      const entry = body.entries[i];
+      const pretest = Number(entry.pretestScore);
+      const report = Number(entry.reportScore);
+      const exam = Number(entry.examScore);
+      if ([pretest, report, exam].some((v) => Number.isNaN(v) || v < 0 || v > 100)) {
+        results.errors.push(`Baris ${i + 1}: skor harus berada di rentang 0–100`);
+        continue;
+      }
+
+      let reg = entry.registrationId
+        ? db.registrations.find((r) => r.id === entry.registrationId)
+        : undefined;
+      if (!reg && entry.nim && entry.practicumId) {
+        const student = db.users.find((u) => u.nim === entry.nim?.trim());
+        if (student) {
+          reg = db.registrations.find(
+            (r) =>
+              r.userId === student.id &&
+              r.practicumId === entry.practicumId &&
+              r.status !== 'CANCELLED' &&
+              r.status !== 'REJECTED',
+          );
+        }
+      }
+      if (!reg) {
+        results.errors.push(`Baris ${i + 1}: pendaftaran untuk ${entry.nim || entry.registrationId || '-'} tidak ditemukan`);
+        continue;
+      }
+
+      const prk = db.practicums.find((p) => p.id === reg.practicumId);
+      if (!prk) {
+        results.errors.push(`Baris ${i + 1}: praktikum tidak ditemukan`);
+        continue;
+      }
+
+      const finalScore = Number(
+        (pretest * prk.pretestWeight + report * prk.reportWeight + exam * prk.examWeight).toFixed(2),
+      );
+      const letterGrade = calculateLetterGrade(finalScore);
+      const isPassed = finalScore >= prk.passingGrade;
+      let existing = db.grades.find((g) => g.registrationId === reg.id);
+      if (existing) {
+        existing.pretestScore = pretest;
+        existing.reportScore = report;
+        existing.examScore = exam;
+        existing.finalScore = finalScore;
+        existing.letterGrade = letterGrade;
+        existing.isPassed = isPassed;
+        existing.giverId = user.id;
+        existing.feedbackNote = entry.feedbackNote?.trim() || existing.feedbackNote;
+        existing.status = 'PUBLISHED';
+        existing.updatedAt = new Date().toISOString();
+      } else {
+        existing = {
+          id: `grd-${crypto.randomUUID().slice(0, 8)}`,
+          registrationId: reg.id,
+          practicumId: prk.id,
+          userId: reg.userId,
+          giverId: user.id,
+          pretestScore: pretest,
+          reportScore: report,
+          examScore: exam,
+          finalScore,
+          letterGrade,
+          isPassed,
+          status: 'PUBLISHED',
+          feedbackNote: entry.feedbackNote?.trim(),
+          updatedAt: new Date().toISOString(),
+        };
+        db.grades.unshift(existing);
+      }
+      notifyUser(
+        reg.userId,
+        `Nilai Praktikum ${prk.code} Dipublikasikan`,
+        `Nilai akhir ${finalScore} (${letterGrade}) untuk ${prk.name} telah diunggah melalui impor nilai dan menunggu verifikasi Kepala Lab.`,
+        'GRADE',
+        '/cek-status',
+      );
+      results.updated += 1;
+    }
+    if (results.updated > 0) {
+      recordAudit(
+        user,
+        'BULK_IMPORT_GRADES',
+        'Grade',
+        'batch',
+        `Impor massal nilai CSV: ${results.updated} berhasil, ${results.errors.length} gagal`,
+      );
+      saveDb(db);
+    }
+    return NextResponse.json(results, { status: results.updated > 0 ? 201 : 400 });
+  }
 
   const registrationId = body?.registrationId?.trim();
   if (!registrationId) {
@@ -67,13 +178,10 @@ export async function POST(request: Request) {
   const pretest = Number(body?.pretestScore);
   const report = Number(body?.reportScore);
   const exam = Number(body?.examScore);
-  if (
-    [pretest, report, exam].some((v) => Number.isNaN(v) || v < 0 || v > 100)
-  ) {
+  if ([pretest, report, exam].some((v) => Number.isNaN(v) || v < 0 || v > 100)) {
     return NextResponse.json({ message: 'Skor pretest, laporan, dan ujian harus antara 0–100' }, { status: 400 });
   }
 
-  const db = getDb();
   const registration = db.registrations.find((r) => r.id === registrationId);
   if (!registration) {
     return NextResponse.json({ message: 'Pendaftaran tidak ditemukan' }, { status: 404 });
@@ -189,14 +297,19 @@ export async function PATCH(request: Request) {
   }
 
   if (body?.stage === 'dekanat') {
-    if (user.role !== 'DEKANAT' && user.role !== 'KEPALA_LAB') {
-      return NextResponse.json({ message: 'Hanya Dekanat yang berhak pengesahan akhir & penerbitan sertifikat' }, { status: 403 });
+    if (user.role !== 'DEKANAT') {
+      return NextResponse.json(
+        { message: 'Hanya Dekanat yang berhak melakukan pengesahan akhir & penerbitan sertifikat (segregation of duties).' },
+        { status: 403 },
+      );
+    }
+    if (grade.status !== 'KALAB_VERIFIED' && grade.status !== 'DEKANAT_VERIFIED') {
+      return NextResponse.json(
+        { message: 'Nilai harus diverifikasi Kepala Lab terlebih dahulu sebelum pengesahan akhir Dekanat.' },
+        { status: 400 },
+      );
     }
     grade.status = 'DEKANAT_VERIFIED';
-    if (!grade.kalabVerifiedBy) {
-      grade.kalabVerifiedBy = user.id;
-      grade.kalabVerifiedAt = new Date().toISOString();
-    }
     grade.dekanatVerifiedBy = user.id;
     grade.dekanatVerifiedAt = new Date().toISOString();
     grade.updatedAt = grade.dekanatVerifiedAt;

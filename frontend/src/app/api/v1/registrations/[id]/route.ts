@@ -24,6 +24,7 @@ export async function PATCH(
   const body = (await request.json().catch(() => null)) as {
     action?: 'approve' | 'reject' | 'cancel';
     reason?: string;
+    rejectionReason?: string;
   } | null;
 
   const db = getDb();
@@ -68,7 +69,8 @@ export async function PATCH(
       return NextResponse.json({ message: 'Hanya Kepala Lab atau Dekanat yang dapat menolak' }, { status: 403 });
     }
     registration.status = 'REJECTED';
-    registration.rejectedReason = body.reason?.trim() || 'Prasyarat akademik belum terpenuhi';
+    const rawReason = body.reason ?? body.rejectionReason;
+    registration.rejectedReason = rawReason?.trim() || 'Prasyarat akademik belum terpenuhi';
     notifyUser(
       registration.userId,
       `Pendaftaran ${practicum?.code || ''} Ditolak`,

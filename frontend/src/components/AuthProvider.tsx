@@ -11,6 +11,7 @@ export interface AuthUser {
   email: string;
   nim?: string;
   nip?: string;
+  phoneNumber?: string;
   walletAddress?: string;
   role: AuthRole;
 }

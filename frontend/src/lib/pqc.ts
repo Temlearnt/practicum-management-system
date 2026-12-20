@@ -3,14 +3,21 @@ import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 
 const PQC_CONTEXT = Buffer.from('SIPRAM-FT-UNKRIS-PQC-CERT-V1', 'utf8');
+const ISSUER_KEY_ID = process.env.PQC_KEY_ID?.trim() || 'did:web:sipram.ft-unkris.ac.id#key-2026-v1';
 
 interface PqcRuntimeKeys {
+  keyId: string;
   dsaPublicKey: Uint8Array;
   dsaSecretKey: Uint8Array;
   dsaFingerprint: string;
   kemPublicKey: Uint8Array;
   kemSecretKey: Uint8Array;
   kemFingerprint: string;
+  edPublicKeyPem: string;
+  edPrivateKey: crypto.KeyObject;
+  edPublicKey: crypto.KeyObject;
+  edPublicKeyDerBase64Url: string;
+  edFingerprint: string;
   source: 'env' | 'ephemeral-runtime';
 }
 
@@ -34,8 +41,32 @@ function deriveSeed(envValue: string | undefined, targetLength: number, infoLabe
   return { seed: new Uint8Array(crypto.randomBytes(targetLength)), fromEnv: false };
 }
 
+function buildEd25519KeyPair(seed32: Uint8Array): {
+  privateKey: crypto.KeyObject;
+  publicKey: crypto.KeyObject;
+  publicKeyPem: string;
+  publicKeyDerBase64Url: string;
+  fingerprint: string;
+} {
+  // Wrap raw 32-byte seed into PKCS#8 DER for Ed25519
+  const pkcs8Prefix = Buffer.from('302e020100300506032b657004220420', 'hex');
+  const pkcs8Der = Buffer.concat([pkcs8Prefix, Buffer.from(seed32)]);
+  const privateKey = crypto.createPrivateKey({ key: pkcs8Der, format: 'der', type: 'pkcs8' });
+  const publicKey = crypto.createPublicKey(privateKey);
+  const publicKeyDer = publicKey.export({ format: 'der', type: 'spki' });
+  const publicKeyPem = publicKey.export({ format: 'pem', type: 'spki' }).toString();
+  const fingerprint = crypto.createHash('sha3-256').update(publicKeyDer).digest('hex').slice(0, 32);
+  return {
+    privateKey,
+    publicKey,
+    publicKeyPem,
+    publicKeyDerBase64Url: publicKeyDer.toString('base64url'),
+    fingerprint,
+  };
+}
+
 function getRuntimeKeys(): PqcRuntimeKeys {
-  if (globalForPqc.__sipramPqcKeys) {
+  if (globalForPqc.__sipramPqcKeys && globalForPqc.__sipramPqcKeys.edPublicKey) {
     return globalForPqc.__sipramPqcKeys;
   }
 
@@ -48,9 +79,11 @@ function getRuntimeKeys(): PqcRuntimeKeys {
     kemSeedLen,
     'ml-kem-1024-transport',
   );
+  const edSeed = deriveSeed(process.env.PQC_SIGNING_SEED, 32, 'ed25519-hybrid-issuer');
 
   const dsaKeys = ml_dsa87.keygen(dsaSeed.seed);
   const kemKeys = ml_kem1024.keygen(kemSeed.seed);
+  const edKeys = buildEd25519KeyPair(edSeed.seed);
 
   const dsaFingerprint = crypto
     .createHash('sha3-256')
@@ -64,12 +97,18 @@ function getRuntimeKeys(): PqcRuntimeKeys {
     .slice(0, 32);
 
   globalForPqc.__sipramPqcKeys = {
+    keyId: ISSUER_KEY_ID,
     dsaPublicKey: dsaKeys.publicKey,
     dsaSecretKey: dsaKeys.secretKey,
     dsaFingerprint,
     kemPublicKey: kemKeys.publicKey,
     kemSecretKey: kemKeys.secretKey,
     kemFingerprint,
+    edPublicKeyPem: edKeys.publicKeyPem,
+    edPrivateKey: edKeys.privateKey,
+    edPublicKey: edKeys.publicKey,
+    edPublicKeyDerBase64Url: edKeys.publicKeyDerBase64Url,
+    edFingerprint: edKeys.fingerprint,
     source: dsaSeed.fromEnv ? 'env' : 'ephemeral-runtime',
   };
 
@@ -84,12 +123,18 @@ export function getPqcPublicBundle() {
   const keys = getRuntimeKeys();
   return {
     issuer: 'Fakultas Teknik Universitas Krisnadwipayana (SIPRAM)',
+    issuerDid: 'did:web:sipram.ft-unkris.ac.id',
+    keyId: keys.keyId,
     signatureAlgorithm: 'ML-DSA-87 (NIST FIPS 204)',
+    hybridAlgorithm: 'Hybrid Ed25519 + ML-DSA-87 (FIPS 204)',
     kemAlgorithm: 'ML-KEM-1024 (NIST FIPS 203)',
     hashAlgorithm: 'SHA3-256',
     securityLevelBits: 256,
     dsaPublicKey: Buffer.from(keys.dsaPublicKey).toString('base64url'),
     dsaFingerprint: keys.dsaFingerprint,
+    ed25519PublicKey: keys.edPublicKeyDerBase64Url,
+    ed25519PublicKeyPem: keys.edPublicKeyPem,
+    ed25519Fingerprint: keys.edFingerprint,
     kemPublicKey: Buffer.from(keys.kemPublicKey).toString('base64url'),
     kemFingerprint: keys.kemFingerprint,
     keySource: keys.source,
@@ -135,9 +180,12 @@ export function buildCanonicalCertificatePayload(input: CanonicalCertificateInpu
 
 export function signCertificatePqc(canonicalPayload: string): {
   algorithm: string;
+  keyId: string;
   digestSha3Hex: string;
   signature: string;
   publicKeyFingerprint: string;
+  ed25519Signature: string;
+  ed25519Fingerprint: string;
 } {
   const keys = getRuntimeKeys();
   const digestHex = sha3Hex(canonicalPayload);
@@ -145,20 +193,55 @@ export function signCertificatePqc(canonicalPayload: string): {
   const signatureBytes = ml_dsa87.sign(digestBytes, keys.dsaSecretKey, {
     context: PQC_CONTEXT,
   });
+  const edSignature = crypto.sign(null, Buffer.from(digestBytes), keys.edPrivateKey);
 
   return {
     algorithm: 'ML-DSA-87 (FIPS 204)',
+    keyId: keys.keyId,
     digestSha3Hex: digestHex,
     signature: Buffer.from(signatureBytes).toString('base64url'),
     publicKeyFingerprint: keys.dsaFingerprint,
+    ed25519Signature: edSignature.toString('base64url'),
+    ed25519Fingerprint: keys.edFingerprint,
   };
+}
+
+export function signClassicalEd25519(digestHex: string): string {
+  const keys = getRuntimeKeys();
+  const digestBytes = Buffer.from(digestHex, 'hex');
+  return crypto.sign(null, digestBytes, keys.edPrivateKey).toString('base64url');
+}
+
+export function verifyClassicalEd25519(
+  digestHex: string,
+  edSignatureBase64Url: string,
+  edPublicKeyDerBase64Url?: string,
+): boolean {
+  try {
+    const keys = getRuntimeKeys();
+    const pubKey = edPublicKeyDerBase64Url
+      ? crypto.createPublicKey({
+          key: Buffer.from(edPublicKeyDerBase64Url, 'base64url'),
+          format: 'der',
+          type: 'spki',
+        })
+      : keys.edPublicKey;
+    return crypto.verify(
+      null,
+      Buffer.from(digestHex, 'hex'),
+      pubKey,
+      Buffer.from(edSignatureBase64Url, 'base64url'),
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function verifyCertificatePqc(
   canonicalPayload: string,
   signatureBase64Url: string,
   publicKeyBase64Url?: string,
-): { valid: boolean; digestSha3Hex: string; fingerprint: string } {
+): { valid: boolean; digestSha3Hex: string; fingerprint: string; keyId: string } {
   const keys = getRuntimeKeys();
   const digestHex = sha3Hex(canonicalPayload);
   try {
@@ -178,12 +261,13 @@ export function verifyCertificatePqc(
       .digest('hex')
       .slice(0, 32);
 
-    return { valid, digestSha3Hex: digestHex, fingerprint };
+    return { valid, digestSha3Hex: digestHex, fingerprint, keyId: keys.keyId };
   } catch {
     return {
       valid: false,
       digestSha3Hex: digestHex,
       fingerprint: keys.dsaFingerprint,
+      keyId: keys.keyId,
     };
   }
 }

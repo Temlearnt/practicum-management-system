@@ -51,13 +51,15 @@ export function SectionTransitions() {
 
     function animateCounter(el: HTMLElement) {
       const target = Number(el.dataset.n || 0);
+      if (target <= 0) return;
+      const startVal = Math.max(1, Math.floor(target * 0.65));
       const start = performance.now();
       const node = el.firstChild;
       if (!node) return;
       const step = (now: number) => {
-        const progress = Math.min(1, (now - start) / 1200);
-        const eased = 1 - Math.pow(1 - progress, 4);
-        node.textContent = String(Math.round(target * eased));
+        const progress = Math.min(1, (now - start) / 700);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        node.textContent = String(Math.round(startVal + (target - startVal) * eased));
         if (progress < 1) requestAnimationFrame(step);
       };
       requestAnimationFrame(step);

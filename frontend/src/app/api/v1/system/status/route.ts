@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/mockDb';
+import { getAuthUser, getJwtSecretSource } from '@/lib/mockDb';
 import { getMidtransPublicConfig } from '@/lib/midtrans';
 import { getPqcPublicBundle } from '@/lib/pqc';
 import { getWeb3IntegrationStatus } from '@/lib/web3Anchor';
@@ -18,6 +18,9 @@ export async function GET(request: Request) {
     storage: {
       mode: 'LOCAL_FILE_STORAGE',
       ready: true,
+    },
+    auth: {
+      jwtSecretSource: getJwtSecretSource(),
     },
     pqc: {
       ready: true,

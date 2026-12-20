@@ -14,15 +14,20 @@ import {
   Copy,
   CreditCard,
   ExternalLink,
+  FileDown,
   Printer,
   QrCode,
   RefreshCw,
   ShieldCheck,
+  UserCog,
   X,
   XCircle,
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
+import { TableSkeleton } from '@/components/Skeleton';
+import { StudentAppealsPanel } from '@/components/StudentAppealsPanel';
 
 type MidtransConfig = {
   configured: boolean;
@@ -74,9 +79,10 @@ type Registration = {
   id: string;
   status: string;
   cardNumber?: string;
+  rejectedReason?: string;
   rejectionReason?: string;
   registeredAt: string;
-  practicum: { code: string; name: string; department: string; fee: number | string; rumpun?: string };
+  practicum: { id: string; code: string; name: string; department: string; fee: number | string; rumpun?: string };
   payments?: Payment[];
   midtrans?: MidtransConfig;
   grade?: Grade | null;
@@ -134,7 +140,8 @@ function isSafeHttpsUrl(url?: string): boolean {
 }
 
 export default function StatusPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refreshUser } = useAuth();
+  const { showToast } = useToast();
   const [rows, setRows] = useState<Registration[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -147,6 +154,10 @@ export default function StatusPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [cardModal, setCardModal] = useState<Registration | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ name: '', phoneNumber: '', walletAddress: '' });
+  const [pwForm, setPwForm] = useState({ oldPassword: '', newPassword: '' });
+  const [profileBusy, setProfileBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) {
@@ -226,10 +237,69 @@ export default function StatusPage() {
     try {
       await navigator.clipboard.writeText(value);
       setCopiedKey(key);
+      showToast('Nomor berhasil disalin.', 'success');
       setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
     } catch {
-      // Clipboard fallback unavailable
+      showToast('Tidak dapat menyalin secara otomatis.', 'error');
     }
+  }
+
+  function openProfileModal() {
+    if (!user) return;
+    setProfileForm({
+      name: user.name || '',
+      phoneNumber: user.phoneNumber || '',
+      walletAddress: user.walletAddress || '',
+    });
+    setPwForm({ oldPassword: '', newPassword: '' });
+    setProfileOpen(true);
+  }
+
+  async function saveProfile() {
+    setProfileBusy(true);
+    try {
+      const res = await apiFetch('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(profileForm),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.message || 'Gagal memperbarui profil.');
+      await refreshUser();
+      showToast('Profil & alamat wallet berhasil diperbarui.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memperbarui profil.', 'error');
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  async function changePassword() {
+    setProfileBusy(true);
+    try {
+      const res = await apiFetch('/auth/password', {
+        method: 'POST',
+        body: JSON.stringify(pwForm),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.message || 'Gagal mengubah kata sandi.');
+      setPwForm({ oldPassword: '', newPassword: '' });
+      showToast('Kata sandi berhasil diperbarui.', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengubah kata sandi.', 'error');
+    } finally {
+      setProfileBusy(false);
+    }
+  }
+
+  function handlePrintCard() {
+    document.body.classList.add('printing-card');
+    const cleanup = () => {
+      document.body.classList.remove('printing-card');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1200);
   }
 
   async function syncMidtransOrder(orderId: string) {
@@ -348,9 +418,12 @@ export default function StatusPage() {
       if (!res.ok) throw new Error(await readApiError(res));
       setConfirmCancelId(null);
       setNotice('Pendaftaran praktikum berhasil dibatalkan.');
+      showToast('Pendaftaran praktikum dibatalkan.', 'info');
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membatalkan pendaftaran.');
+      const msg = err instanceof Error ? err.message : 'Gagal membatalkan pendaftaran.';
+      setError(msg);
+      showToast(msg, 'error');
     } finally {
       setActionBusyId(null);
     }
@@ -382,8 +455,20 @@ export default function StatusPage() {
             Praktikum, dan pantau pengesahan nilai hingga sertifikat PQC terbit.
           </p>
         </div>
-        <div className="subpage-symbol">
-          <ClipboardList size={28} aria-hidden="true" />
+        <div className="flex flex-wrap items-center gap-3">
+          {user && (
+            <button
+              type="button"
+              onClick={openProfileModal}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs font-semibold text-[#08243a] transition-colors hover:border-[#08243a]"
+            >
+              <UserCog size={15} aria-hidden="true" />
+              <span>Profil & Wallet Web3</span>
+            </button>
+          )}
+          <div className="subpage-symbol">
+            <ClipboardList size={28} aria-hidden="true" />
+          </div>
         </div>
       </div>
 
@@ -521,7 +606,9 @@ export default function StatusPage() {
         )}
 
         {authLoading || (user && loading) ? (
-          <p className="loading-copy">Memuat riwayat pendaftaran…</p>
+          <div className="mt-4">
+            <TableSkeleton rows={4} />
+          </div>
         ) : !user ? (
           <div className="empty-state">
             <CircleAlert size={22} aria-hidden="true" />
@@ -592,9 +679,9 @@ export default function StatusPage() {
                             {row.attendanceSummary?.totalSessions ?? 0} sesi
                           </strong>
                         </p>
-                        {row.rejectionReason && row.status === 'REJECTED' && (
+                        {(row.rejectedReason || row.rejectionReason) && row.status === 'REJECTED' && (
                           <p className="mt-1.5 text-xs font-medium text-[#b02a37]">
-                            Alasan: {row.rejectionReason}
+                            Alasan: {row.rejectedReason || row.rejectionReason}
                           </p>
                         )}
                       </div>
@@ -841,13 +928,23 @@ export default function StatusPage() {
                           </button>
                         )}
                         {row.certificate && (
-                          <Link
-                            href={`/verify/${encodeURIComponent(row.certificate.id)}`}
-                            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3 text-xs font-semibold text-white hover:bg-[#e53b27]"
-                          >
-                            <Award size={14} aria-hidden="true" />
-                            <span>Sertifikat PQC + SBT</span>
-                          </Link>
+                          <>
+                            <Link
+                              href={`/verify/${encodeURIComponent(row.certificate.id)}`}
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#08243a] px-3 text-xs font-semibold text-white hover:bg-[#e53b27]"
+                            >
+                              <Award size={14} aria-hidden="true" />
+                              <span>Sertifikat PQC + SBT</span>
+                            </Link>
+                            <a
+                              href={`/api/v1/certificates/verify/${encodeURIComponent(row.certificate.id)}?format=pdf`}
+                              download
+                              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                            >
+                              <FileDown size={14} aria-hidden="true" />
+                              <span>PDF Resmi</span>
+                            </a>
+                          </>
                         )}
                       </div>
                     </div>
@@ -859,15 +956,29 @@ export default function StatusPage() {
         )}
       </div>
 
+      {user && (
+        <StudentAppealsPanel
+          practicums={rows.map((r) => ({
+            id: r.practicum.id,
+            code: r.practicum.code,
+            name: r.practicum.name,
+          }))}
+        />
+      )}
+
       {/* Printable Kartu Praktikum Modal */}
       {cardModal && user && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Kartu Praktikum"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
+          className="print-card-modal fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => setCardModal(null)}
         >
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6">
+          <div
+            className="print-card-surface w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="no-print mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
               <span className="mono-num text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Kartu Peserta Praktikum
@@ -933,11 +1044,124 @@ export default function StatusPage() {
             <div className="no-print mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handlePrintCard}
                 className="button button-primary w-full"
               >
                 <Printer size={15} aria-hidden="true" />
                 <span>Cetak Kartu Praktikum</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Profile, Phone & Web3 Wallet Modal */}
+      {profileOpen && user && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Profil dan Wallet Web3"
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          onClick={() => setProfileOpen(false)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#08243a]">
+                  Profil & Wallet Web3
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Alamat wallet digunakan untuk penerbitan sertifikat Soulbound Token (Polygon Amoy).
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup profil"
+                onClick={() => setProfileOpen(false)}
+                className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700">Nama Lengkap</span>
+                <input
+                  type="text"
+                  value={profileForm.name}
+                  onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                  className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-[#08243a] focus:border-[#08243a] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700">Nomor WhatsApp / HP</span>
+                <input
+                  type="tel"
+                  value={profileForm.phoneNumber}
+                  onChange={(e) => setProfileForm({ ...profileForm, phoneNumber: e.target.value })}
+                  placeholder="0812xxxxxxxx"
+                  className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-[#08243a] focus:border-[#08243a] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700">
+                  Alamat Wallet Polygon / Ethereum (Opsional)
+                </span>
+                <input
+                  type="text"
+                  value={profileForm.walletAddress}
+                  onChange={(e) =>
+                    setProfileForm({ ...profileForm, walletAddress: e.target.value })
+                  }
+                  placeholder="0x..."
+                  className="mono-num h-10 w-full rounded-lg border border-slate-300 px-3 text-xs text-[#08243a] focus:border-[#08243a] focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={profileBusy}
+                onClick={() => void saveProfile()}
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg bg-[#08243a] px-4 text-xs font-semibold text-white hover:bg-[#103857] disabled:opacity-60"
+              >
+                {profileBusy ? 'Menyimpan…' : 'Simpan Profil & Wallet'}
+              </button>
+            </div>
+
+            <div className="mt-6 space-y-3 border-t border-slate-200 pt-5 text-sm">
+              <h3 className="font-display text-sm font-bold text-[#08243a]">Ganti Kata Sandi</h3>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700">
+                  Kata Sandi Saat Ini
+                </span>
+                <input
+                  type="password"
+                  value={pwForm.oldPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, oldPassword: e.target.value })}
+                  className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-[#08243a] focus:border-[#08243a] focus:outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-semibold text-slate-700">
+                  Kata Sandi Baru (min. 8 karakter)
+                </span>
+                <input
+                  type="password"
+                  value={pwForm.newPassword}
+                  onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                  className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm text-[#08243a] focus:border-[#08243a] focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={profileBusy || !pwForm.oldPassword || pwForm.newPassword.length < 8}
+                onClick={() => void changePassword()}
+                className="inline-flex min-h-[40px] w-full items-center justify-center rounded-lg border border-slate-300 bg-[#F8FAFC] px-4 text-xs font-semibold text-[#08243a] hover:border-[#08243a] disabled:opacity-50"
+              >
+                Perbarui Kata Sandi
               </button>
             </div>
           </div>

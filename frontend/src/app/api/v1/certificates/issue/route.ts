@@ -22,9 +22,9 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
   }
-  if (user.role !== 'DEKANAT' && user.role !== 'KEPALA_LAB') {
+  if (user.role !== 'DEKANAT') {
     return NextResponse.json(
-      { message: 'Hanya Dekanat atau Kepala Lab yang berhak menerbitkan sertifikat' },
+      { message: 'Hanya Dekanat yang berhak menerbitkan dan menandatangani sertifikat resmi' },
       { status: 403 },
     );
   }

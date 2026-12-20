@@ -60,7 +60,41 @@ export async function GET(request: Request) {
       }),
   );
 
-  return NextResponse.json({ records, activeQRs });
+  let roster: Array<{
+    registrationId: string;
+    userId: string;
+    studentName: string;
+    nim: string;
+    status: 'PRESENT' | 'LATE' | 'ABSENT' | 'UNMARKED';
+    scannedAt: string | null;
+  }> = [];
+
+  if (sessionId) {
+    const targetSession = db.sessions.find((s) => s.id === sessionId);
+    if (targetSession) {
+      const enrolled = db.registrations.filter(
+        (r) =>
+          r.practicumId === targetSession.practicumId &&
+          ['ACTIVE', 'PAID', 'COMPLETED'].includes(r.status),
+      );
+      roster = enrolled.map((reg) => {
+        const student = db.users.find((u) => u.id === reg.userId);
+        const att = db.attendanceRecords.find(
+          (a) => a.sessionId === sessionId && a.userId === reg.userId,
+        );
+        return {
+          registrationId: reg.id,
+          userId: reg.userId,
+          studentName: student?.name || reg.userId,
+          nim: student?.nim || '-',
+          status: att ? att.status : 'UNMARKED',
+          scannedAt: att ? att.scannedAt : null,
+        };
+      });
+    }
+  }
+
+  return NextResponse.json({ records, activeQRs, roster });
 }
 
 export async function POST(request: Request) {
@@ -74,10 +108,12 @@ export async function POST(request: Request) {
   }
 
   const body = (await request.json().catch(() => null)) as {
-    action?: 'generate-qr' | 'scan';
+    action?: 'generate-qr' | 'scan' | 'mark';
     sessionId?: string;
     validMinutes?: number;
     token?: string;
+    registrationId?: string;
+    status?: 'PRESENT' | 'LATE' | 'ABSENT';
   } | null;
 
   const db = getDb();
@@ -184,6 +220,59 @@ export async function POST(request: Request) {
     saveDb(db);
 
     return NextResponse.json({ message: 'Presensi berhasil dicatat', record }, { status: 201 });
+  }
+
+  if (body?.action === 'mark') {
+    if (!['ASISTEN_LAB', 'DOSEN', 'KEPALA_LAB', 'DEKANAT'].includes(user.role)) {
+      return NextResponse.json(
+        { message: 'Hanya staf laboratorium yang dapat mencatat presensi manual' },
+        { status: 403 },
+      );
+    }
+    const session = db.sessions.find((s) => s.id === body.sessionId);
+    const registration = db.registrations.find((r) => r.id === body.registrationId);
+    const status = body.status;
+    if (!session || !registration || !status || !['PRESENT', 'LATE', 'ABSENT'].includes(status)) {
+      return NextResponse.json(
+        { message: 'sessionId, registrationId, dan status (PRESENT/LATE/ABSENT) wajib valid' },
+        { status: 400 },
+      );
+    }
+    if (registration.practicumId !== session.practicumId) {
+      return NextResponse.json(
+        { message: 'Peserta tidak terdaftar pada praktikum sesi ini' },
+        { status: 400 },
+      );
+    }
+
+    let existing = db.attendanceRecords.find(
+      (a) => a.sessionId === session.id && a.userId === registration.userId,
+    );
+    if (existing) {
+      existing.status = status;
+      existing.scannedAt = new Date().toISOString();
+    } else {
+      existing = {
+        id: `att-${crypto.randomUUID().slice(0, 8)}`,
+        sessionId: session.id,
+        practicumId: session.practicumId,
+        registrationId: registration.id,
+        userId: registration.userId,
+        status,
+        scannedAt: new Date().toISOString(),
+      };
+      db.attendanceRecords.unshift(existing);
+    }
+    const student = db.users.find((u) => u.id === registration.userId);
+    recordAudit(
+      user,
+      'MANUAL_ATTENDANCE',
+      'AttendanceRecord',
+      existing.id,
+      `Presensi manual ${student?.name || registration.userId} Sesi ${session.sessionNumber}: ${status}`,
+    );
+    saveDb(db);
+    return NextResponse.json({ message: 'Status presensi diperbarui', record: existing });
   }
 
   return NextResponse.json({ message: 'Aksi presensi tidak valid' }, { status: 400 });

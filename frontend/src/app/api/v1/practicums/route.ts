@@ -10,17 +10,21 @@ import {
 
 export async function GET(request: Request) {
   const user = getAuthUser(request);
-  if (!user) {
-    return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-  }
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get('status');
   const department = searchParams.get('department');
+  const rumpun = searchParams.get('rumpun');
 
   const db = getDb();
   const filtered = db.practicums
-    .filter((p) => (!status || p.status === status) && (!department || p.department === department))
+    .filter(
+      (p) =>
+        (!status || p.status === status) &&
+        (!department || p.department === department) &&
+        (!rumpun || p.rumpun === rumpun) &&
+        (user ? true : p.status !== 'DRAFT'),
+    )
     .map((p) => ({
       ...p,
       lecturers: db.lecturers
@@ -28,19 +32,56 @@ export async function GET(request: Request) {
         .map((l) => {
           const lecturer = db.users.find((u) => u.id === l.userId);
           return {
-            ...l,
+            id: l.id,
+            practicumId: l.practicumId,
+            userId: l.userId,
+            isCoordinator: l.isCoordinator,
             user: lecturer ? { id: lecturer.id, name: lecturer.name } : null,
           };
         }),
       sessions: db.sessions
         .filter((s) => s.practicumId === p.id)
-        .sort((a, b) => a.sessionNumber - b.sessionNumber),
+        .sort((a, b) => a.sessionNumber - b.sessionNumber)
+        .map((s) =>
+          user
+            ? s
+            : {
+                id: s.id,
+                practicumId: s.practicumId,
+                sessionNumber: s.sessionNumber,
+                title: s.title,
+                description: s.description,
+                scheduledAt: s.scheduledAt,
+                duration: s.duration,
+                location: s.location,
+                isOnline: s.isOnline,
+              },
+        ),
       modules: db.modules
         .filter((m) => m.practicumId === p.id)
-        .sort((a, b) => a.sessionNumber - b.sessionNumber),
+        .sort((a, b) => a.sessionNumber - b.sessionNumber)
+        .map((m) => ({
+          id: m.id,
+          practicumId: m.practicumId,
+          sessionNumber: m.sessionNumber,
+          title: m.title,
+          description: m.description,
+          fileName: m.fileName,
+          mimeType: m.mimeType,
+          fileSize: m.fileSize,
+          sha3Hash: m.sha3Hash,
+          ipfsHash: m.ipfsHash,
+          ipfsUrl: m.ipfsUrl,
+          uploadedAt: m.uploadedAt,
+          hasStoredFile: Boolean(m.storageKey),
+        })),
       _count: {
         registrations: db.registrations.filter(
-          (r) => r.practicumId === p.id && r.status !== 'CANCELLED' && r.status !== 'REFUNDED',
+          (r) =>
+            r.practicumId === p.id &&
+            r.status !== 'CANCELLED' &&
+            r.status !== 'REFUNDED' &&
+            r.status !== 'REJECTED',
         ).length,
         sessions: db.sessions.filter((s) => s.practicumId === p.id).length,
       },

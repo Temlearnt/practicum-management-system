@@ -23,7 +23,9 @@ export async function GET(request: Request) {
       const certificate =
         db.certificates.find((c) => c.practicumId === r.practicumId && c.userId === r.userId) || null;
       const sessionsTotal = db.sessions.filter((s) => s.practicumId === r.practicumId).length;
-      const attendanceCount = db.attendanceRecords.filter((a) => a.registrationId === r.id).length;
+      const attendanceCount = db.attendanceRecords.filter(
+        (a) => a.registrationId === r.id && (a.status === 'PRESENT' || a.status === 'LATE'),
+      ).length;
 
       return {
         ...r,

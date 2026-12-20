@@ -17,6 +17,9 @@ import {
 } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
+import { useToast } from '@/components/ToastProvider';
+import { TableSkeleton } from '@/components/Skeleton';
+import { StudentAcademicPanels } from '@/components/StudentAcademicPanels';
 
 type Registration = {
   id: string;
@@ -57,6 +60,7 @@ interface BarcodeDetectorLike {
 
 export default function SchedulePage() {
   const { user, loading: authLoading } = useAuth();
+  const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<ScheduleItem[]>([]);
   const [modules, setModules] = useState<PracticumModule[]>([]);
@@ -97,13 +101,41 @@ export default function SchedulePage() {
   }, [stopCamera]);
 
   const load = useCallback(async () => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     setError('');
     try {
+      // Guest or Staff: display public/full lab catalog schedule
+      if (!user || user.role !== 'MAHASISWA') {
+        const res = await apiFetch('/practicums');
+        if (!res.ok) throw new Error(await readApiError(res));
+        const catalog = (await res.json()) as Array<{
+          id: string;
+          code: string;
+          name: string;
+          sessions?: Session[];
+          modules?: PracticumModule[];
+        }>;
+        setAttendedSessionIds(new Set());
+        setItems(
+          catalog
+            .flatMap((p) =>
+              (p.sessions || []).map((session) => ({
+                ...session,
+                practicum: { code: p.code, name: p.name },
+              })),
+            )
+            .sort(
+              (a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime(),
+            ),
+        );
+        setModules(
+          catalog.flatMap((p) =>
+            (p.modules || []).map((mod) => ({ ...mod, practicumCode: p.code })),
+          ),
+        );
+        return;
+      }
+
       const [regResponse, attResponse] = await Promise.all([
         apiFetch('/registrations/my'),
         apiFetch('/attendance'),
@@ -113,10 +145,14 @@ export default function SchedulePage() {
 
       if (attResponse.ok) {
         const attData = (await attResponse.json()) as {
-          records?: Array<{ sessionId: string }>;
+          records?: Array<{ sessionId: string; status?: string }>;
         };
         setAttendedSessionIds(
-          new Set((attData.records || []).map((r) => r.sessionId)),
+          new Set(
+            (attData.records || [])
+              .filter((r) => !r.status || r.status === 'PRESENT' || r.status === 'LATE')
+              .map((r) => r.sessionId),
+          ),
         );
       }
 
@@ -210,20 +246,21 @@ export default function SchedulePage() {
         if (!response.ok) {
           throw new Error(body?.message || 'Gagal mencatat presensi');
         }
-        setScanResult({ ok: true, text: body?.message || 'Presensi berhasil dicatat.' });
+        const okText = body?.message || 'Presensi berhasil dicatat.';
+        setScanResult({ ok: true, text: okText });
+        showToast(okText, 'success', 'Presensi QR');
         setQrToken('');
         stopCamera();
         await load();
       } catch (err) {
-        setScanResult({
-          ok: false,
-          text: err instanceof Error ? err.message : 'Token presensi tidak valid.',
-        });
+        const failText = err instanceof Error ? err.message : 'Token presensi tidak valid.';
+        setScanResult({ ok: false, text: failText });
+        showToast(failText, 'error', 'Presensi Gagal');
       } finally {
         setScanBusy(false);
       }
     },
-    [load, stopCamera],
+    [load, showToast, stopCamera],
   );
 
   async function handleScanSubmit(event: FormEvent) {
@@ -394,7 +431,7 @@ export default function SchedulePage() {
         </div>
       )}
 
-      {user && (items.length > 0 || modules.length > 0) && (
+      {(items.length > 0 || modules.length > 0) && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <div className="relative min-w-[220px] flex-1">
             <Search
@@ -443,19 +480,32 @@ export default function SchedulePage() {
       )}
 
       <div className="portal-card status-card">
-        <div className="portal-card-title">
-          <span>Sesi Praktikum Terjadwal</span>
+        <div className="portal-card-title flex-wrap gap-2">
+          <span>
+            {user?.role === 'MAHASISWA' ? 'Sesi Praktikum Saya' : 'Jadwal Umum Laboratorium'}
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/v1/schedules/ics"
+              download="jadwal-praktikum-sipram.ics"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+            >
+              <Download size={13} aria-hidden="true" />
+              <span>Ekspor Kalender (.ics)</span>
+            </a>
+            {!user && (
+              <Link
+                href="/login"
+                className="text-xs font-semibold text-[#e53b27] hover:underline"
+              >
+                Masuk untuk jadwal personal & QR
+              </Link>
+            )}
+          </div>
         </div>
-        {authLoading || (user && loading) ? (
-          <p className="loading-copy">Memuat jadwal…</p>
-        ) : !user ? (
-          <div className="empty-state">
-            <h2>Masuk untuk melihat jadwal</h2>
-            <p>Jadwal personal tersedia setelah kamu login ke portal mahasiswa.</p>
-            <Link href="/login" className="button button-primary">
-              <span>Masuk Portal</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </Link>
+        {authLoading || loading ? (
+          <div className="mt-4">
+            <TableSkeleton rows={4} />
           </div>
         ) : error ? (
           <div className="form-alert">
@@ -539,7 +589,7 @@ export default function SchedulePage() {
         )}
       </div>
 
-      {user && modules.length > 0 && (
+      {modules.length > 0 && (
         <div className="portal-card mt-6">
           <div className="portal-card-title">
             <span>Modul Praktikum & Integritas SHA3-256</span>
@@ -556,30 +606,49 @@ export default function SchedulePage() {
                   key={mod.id}
                   className="flex flex-wrap items-center justify-between gap-4 py-3.5"
                 >
-                  <div>
+                  <div className="min-w-0">
                     <span className="mono-num text-xs font-semibold text-[#e53b27]">
                       {mod.practicumCode} · Sesi {mod.sessionNumber}
                     </span>
                     <h3 className="font-display text-base font-bold text-[#08243a]">{mod.title}</h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="break-all text-xs text-slate-500">
                       {mod.fileName} · SHA3-256:{' '}
                       <span className="mono-num">{mod.sha3Hash.slice(0, 20)}…</span> · IPFS:{' '}
                       <span className="mono-num">{mod.ipfsHash.slice(0, 14)}…</span>
                     </p>
                   </div>
-                  <a
-                    href={`/api/v1/modules/${encodeURIComponent(mod.id)}/download`}
-                    download
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] hover:bg-slate-100"
-                  >
-                    <Download size={14} aria-hidden="true" />
-                    <span>Unduh Modul</span>
-                  </a>
+                  {user ? (
+                    <a
+                      href={`/api/v1/modules/${encodeURIComponent(mod.id)}/download`}
+                      download
+                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a] hover:bg-slate-100"
+                    >
+                      <Download size={14} aria-hidden="true" />
+                      <span>Unduh Modul</span>
+                    </a>
+                  ) : (
+                    <Link
+                      href="/login"
+                      className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+                    >
+                      <span>Masuk untuk unduh</span>
+                    </Link>
+                  )}
                 </div>
               ))}
             </div>
           )}
         </div>
+      )}
+      {user?.role === 'MAHASISWA' && items.length > 0 && (
+        <StudentAcademicPanels
+          sessions={items.map((it) => ({
+            id: it.id,
+            sessionNumber: it.sessionNumber,
+            title: it.title,
+            practicum: it.practicum,
+          }))}
+        />
       )}
     </div>
   );

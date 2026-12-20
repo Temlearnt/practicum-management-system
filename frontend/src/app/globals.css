@@ -93,85 +93,6 @@ a {
 }
 
 /* ==========================================================================
-   PRELOADER (#ld)
-   ========================================================================== */
-#ld {
-  position: fixed;
-  inset: 0;
-  z-index: 99;
-  background: var(--ink);
-  color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--g);
-  transition: transform 0.9s var(--e);
-}
-
-#ld.done {
-  transform: translateY(-100%);
-  pointer-events: none;
-}
-
-.ld-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.ld-brand {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.ld-brand img {
-  height: 44px;
-  width: auto;
-  object-fit: contain;
-  background: #ffffff;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-
-.ld-brand span,
-.ld-tag {
-  font-family: var(--font-mono), monospace;
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  color: #9cb2c7;
-}
-
-.ld-tag {
-  color: var(--ac);
-}
-
-.ld-bottom {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-#ld .ld-bottom b {
-  font-family: var(--font-display), sans-serif;
-  font-weight: 700;
-  font-size: clamp(80px, 18vw, 230px);
-  line-height: 0.9;
-  letter-spacing: -0.06em;
-  color: #ffffff;
-}
-
-#ld .ld-bottom span {
-  font-family: var(--font-mono), monospace;
-  font-weight: 500;
-  font-size: 13px;
-  color: #9cb2c7;
-  margin-bottom: 10px;
-}
-
-/* ==========================================================================
    GALERI DOKUMENTASI KEGIATAN (Preserved Exact Mosaic & Filter Styles)
    ========================================================================== */
 .gallery-filter-bar {
@@ -184,10 +105,10 @@ a {
 }
 
 .gallery-filter-btn {
-  min-height: 38px;
+  min-height: 40px;
   padding: 0 16px;
   border: 1px solid var(--ln);
-  border-radius: 99px;
+  border-radius: 8px;
   background: #ffffff;
   color: var(--ink);
   font-size: 13px;
@@ -1399,20 +1320,44 @@ a {
     transition: none !important;
     animation: none !important;
   }
-  #ld {
-    display: none;
-  }
 }
 
 @media print {
   header,
   footer,
-  #ld,
   .no-print {
     display: none !important;
   }
   body {
     background: #ffffff !important;
+  }
+  body.printing-card * {
+    visibility: hidden !important;
+  }
+  body.printing-card .print-card-modal,
+  body.printing-card .print-card-modal * {
+    visibility: visible !important;
+  }
+  body.printing-card .print-card-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    background: #ffffff !important;
+    padding: 16px !important;
+    backdrop-filter: none !important;
+  }
+  body.printing-card .print-card-surface {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    max-width: 680px !important;
+    width: 100% !important;
+  }
+  body.printing-card .no-print,
+  body.printing-card .no-print * {
+    display: none !important;
+    visibility: hidden !important;
   }
   .portal-subpage {
     max-width: none;

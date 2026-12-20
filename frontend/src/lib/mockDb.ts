@@ -38,6 +38,8 @@ export interface MockUser {
   passwordSalt: string;
   passwordHash: string;
   isActive: boolean;
+  totpSecret?: string;
+  totpEnabled?: boolean;
 }
 
 export interface MockPracticum {
@@ -183,8 +185,11 @@ export interface MockCertificate {
   documentFileName?: string;
   documentMimeType?: string;
   pqcAlgorithm: string;
+  pqcKeyId?: string;
   pqcSignature: string;
   pqcPublicKeyFingerprint: string;
+  ed25519Signature?: string;
+  ed25519Fingerprint?: string;
   sbtContractAddress: string;
   sbtChainId: number;
   sbtTxHash: string;
@@ -200,6 +205,8 @@ export interface MockAuditLog {
   entityId: string;
   details: string;
   createdAt: string;
+  prevHash?: string;
+  entryHash?: string;
 }
 
 export interface MockSiweNonce {
@@ -228,6 +235,60 @@ export interface MockPasswordResetRequest {
   resolvedBy?: string;
 }
 
+export interface MockSubmission {
+  id: string;
+  registrationId: string;
+  practicumId: string;
+  sessionId: string;
+  userId: string;
+  title: string;
+  notes?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  storageKey?: string;
+  sha3Hash: string;
+  status: 'SUBMITTED' | 'REVIEWED' | 'REVISION';
+  score?: number;
+  feedback?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+export interface MockLeaveRequest {
+  id: string;
+  registrationId: string;
+  practicumId: string;
+  sessionId: string;
+  userId: string;
+  leaveType: 'SICK' | 'PERMISSION' | 'MAKEUP';
+  reason: string;
+  attachmentFileName?: string;
+  attachmentMimeType?: string;
+  attachmentStorageKey?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote?: string;
+  reviewedBy?: string;
+  createdAt: string;
+  reviewedAt?: string;
+}
+
+export interface MockAppealTicket {
+  id: string;
+  userId: string;
+  practicumId?: string;
+  gradeId?: string;
+  category: 'GRADE_APPEAL' | 'PAYMENT' | 'TECHNICAL' | 'OTHER';
+  subject: string;
+  message: string;
+  status: 'OPEN' | 'IN_REVIEW' | 'RESOLVED';
+  response?: string;
+  respondedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface MockDatabase {
   users: MockUser[];
   practicums: MockPracticum[];
@@ -245,6 +306,10 @@ export interface MockDatabase {
   siweNonces: MockSiweNonce[];
   notifications: MockNotification[];
   passwordResetRequests: MockPasswordResetRequest[];
+  submissions: MockSubmission[];
+  leaveRequests: MockLeaveRequest[];
+  appeals: MockAppealTicket[];
+  revokedTokenIds: string[];
 }
 
 export const SESSION_COOKIE_NAME = 'sipram_session';
@@ -258,6 +323,10 @@ function getTokenSecret(): string {
     globalForSecret.__sipramRuntimeJwtSecret = crypto.randomBytes(32).toString('hex');
   }
   return globalForSecret.__sipramRuntimeJwtSecret;
+}
+
+export function getJwtSecretSource(): 'env' | 'ephemeral' {
+  return process.env.JWT_SECRET?.trim() ? 'env' : 'ephemeral';
 }
 
 export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
@@ -292,7 +361,10 @@ const SBT_CONTRACT_ADDRESS =
 const SBT_CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || '80002');
 
 function signCertificateRecord(
-  cert: Omit<MockCertificate, 'pqcAlgorithm' | 'pqcSignature' | 'pqcPublicKeyFingerprint'>,
+  cert: Omit<
+    MockCertificate,
+    'pqcAlgorithm' | 'pqcKeyId' | 'pqcSignature' | 'pqcPublicKeyFingerprint' | 'ed25519Signature' | 'ed25519Fingerprint'
+  >,
   user: MockUser,
   practicum: MockPracticum,
 ): MockCertificate {
@@ -316,8 +388,11 @@ function signCertificateRecord(
   return {
     ...cert,
     pqcAlgorithm: pqc.algorithm,
+    pqcKeyId: pqc.keyId,
     pqcSignature: pqc.signature,
     pqcPublicKeyFingerprint: pqc.publicKeyFingerprint,
+    ed25519Signature: pqc.ed25519Signature,
+    ed25519Fingerprint: pqc.ed25519Fingerprint,
   };
 }
 
@@ -485,6 +560,57 @@ function createSeededDb(): MockDatabase {
       passingGrade: 65,
       createdAt: '2026-08-03T08:00:00.000Z',
     },
+    {
+      id: 'prk-cad',
+      code: 'AR210',
+      name: 'Praktikum Studio CAD & Struktur',
+      description: 'Pemodelan gambar kerja arsitektur, detail struktur beton bertulang, dan evaluasi tata ruang.',
+      department: 'Arsitektur & Teknik Sipil',
+      rumpun: 'ARSIP',
+      credits: 1,
+      quota: 26,
+      fee: 185000,
+      status: 'ACTIVE',
+      pretestWeight: 0.2,
+      reportWeight: 0.45,
+      examWeight: 0.35,
+      passingGrade: 60,
+      createdAt: '2026-08-03T10:00:00.000Z',
+    },
+    {
+      id: 'prk-cnc',
+      code: 'TM212',
+      name: 'Praktikum Manufaktur & Ergonomi',
+      description: 'Pengukuran waktu kerja, perancangan tata letak stasiun kerja, dan dasar pemesinan produksi.',
+      department: 'Teknik Mesin & Industri',
+      rumpun: 'MENTRI',
+      credits: 1,
+      quota: 22,
+      fee: 195000,
+      status: 'ACTIVE',
+      pretestWeight: 0.2,
+      reportWeight: 0.4,
+      examWeight: 0.4,
+      passingGrade: 60,
+      createdAt: '2026-08-04T08:00:00.000Z',
+    },
+    {
+      id: 'prk-fis',
+      code: 'FS104',
+      name: 'Praktikum Fisika Dasar & Kalibrasi',
+      description: 'Pengukuran besaran fisis, analisis ketidakpastian, optika dasar, dan kalibrasi alat ukur.',
+      department: 'Fisika & Sains Terapan',
+      rumpun: 'FISKAL',
+      credits: 1,
+      quota: 32,
+      fee: 120000,
+      status: 'ACTIVE',
+      pretestWeight: 0.2,
+      reportWeight: 0.4,
+      examWeight: 0.4,
+      passingGrade: 60,
+      createdAt: '2026-08-04T09:00:00.000Z',
+    },
   ];
 
   const lecturers = [
@@ -493,6 +619,9 @@ function createSeededDb(): MockDatabase {
     { id: 'pl-db-1', practicumId: 'prk-db', userId: 'usr-dosen-2', isCoordinator: true },
     { id: 'pl-el-1', practicumId: 'prk-el', userId: 'usr-dosen-1', isCoordinator: true },
     { id: 'pl-net-1', practicumId: 'prk-jarkom', userId: 'usr-dosen-1', isCoordinator: true },
+    { id: 'pl-cad-1', practicumId: 'prk-cad', userId: 'usr-dosen-2', isCoordinator: true },
+    { id: 'pl-cnc-1', practicumId: 'prk-cnc', userId: 'usr-dosen-1', isCoordinator: true },
+    { id: 'pl-fis-1', practicumId: 'prk-fis', userId: 'usr-dosen-2', isCoordinator: true },
   ];
 
   const assistants = [
@@ -501,6 +630,9 @@ function createSeededDb(): MockDatabase {
     { id: 'pa-db-1', practicumId: 'prk-db', userId: 'usr-asisten-1' },
     { id: 'pa-el-1', practicumId: 'prk-el', userId: 'usr-asisten-2' },
     { id: 'pa-net-1', practicumId: 'prk-jarkom', userId: 'usr-asisten-2' },
+    { id: 'pa-cad-1', practicumId: 'prk-cad', userId: 'usr-asisten-1' },
+    { id: 'pa-cnc-1', practicumId: 'prk-cnc', userId: 'usr-asisten-2' },
+    { id: 'pa-fis-1', practicumId: 'prk-fis', userId: 'usr-asisten-1' },
   ];
 
   const sessions: MockSession[] = [
@@ -560,6 +692,17 @@ function createSeededDb(): MockDatabase {
       isOnline: false,
     },
     {
+      id: 'ses-el-1',
+      practicumId: 'prk-el',
+      sessionNumber: 1,
+      title: 'Hukum Ohm, Kirchhoff, dan Osiloskop',
+      description: 'Sesi 1: pengukuran tegangan AC/DC dan pembacaan gelombang.',
+      scheduledAt: '2026-09-10T09:00:00+07:00',
+      duration: 150,
+      location: 'Lab Rangkaian · ELITS',
+      isOnline: false,
+    },
+    {
       id: 'ses-net-1',
       practicumId: 'prk-jarkom',
       sessionNumber: 1,
@@ -568,6 +711,39 @@ function createSeededDb(): MockDatabase {
       scheduledAt: '2026-10-12T10:00:00+07:00',
       duration: 150,
       location: 'Lab Jaringan · ELITS',
+      isOnline: false,
+    },
+    {
+      id: 'ses-cad-1',
+      practicumId: 'prk-cad',
+      sessionNumber: 1,
+      title: 'Standar Gambar Kerja & Denah CAD',
+      description: 'Sesi 1: layer, skala arsitektur, dan notasi struktur.',
+      scheduledAt: '2026-09-11T08:30:00+07:00',
+      duration: 150,
+      location: 'Studio CAD · ARSIP',
+      isOnline: false,
+    },
+    {
+      id: 'ses-cnc-1',
+      practicumId: 'prk-cnc',
+      sessionNumber: 1,
+      title: 'Time Study & Keselamatan Manufaktur',
+      description: 'Sesi 1: stopwatch study, K3 bengkel, dan alur produksi.',
+      scheduledAt: '2026-09-12T09:00:00+07:00',
+      duration: 150,
+      location: 'Lab Manufaktur · MENTRI',
+      isOnline: false,
+    },
+    {
+      id: 'ses-fis-1',
+      practicumId: 'prk-fis',
+      sessionNumber: 1,
+      title: 'Ketidakpastian Pengukuran & Kalibrasi',
+      description: 'Sesi 1: jangka sorong, mikrometer sekrup, dan ralat standar.',
+      scheduledAt: '2026-09-08T13:30:00+07:00',
+      duration: 120,
+      location: 'Lab Fisika Dasar · FISKAL',
       isOnline: false,
     },
   ];
@@ -617,6 +793,51 @@ function createSeededDb(): MockDatabase {
       ipfsUrl: 'https://gateway.pinata.cloud/ipfs/QmDemoModulemoddb1',
       uploadedBy: 'usr-asisten-1',
       uploadedAt: '2026-08-19T10:00:00+07:00',
+    },
+    {
+      id: 'mod-cad-1',
+      practicumId: 'prk-cad',
+      sessionNumber: 1,
+      title: 'Standar Notasi & Layer CAD',
+      description: 'Panduan penyusunan gambar kerja struktur dan arsitektur.',
+      fileName: 'modul-01-standar-cad.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 712400,
+      sha3Hash: sha3Hex('mod-cad-1:modul-01-standar-cad.pdf'),
+      ipfsHash: 'QmDemoModulemodcad1',
+      ipfsUrl: 'https://gateway.pinata.cloud/ipfs/QmDemoModulemodcad1',
+      uploadedBy: 'usr-asisten-1',
+      uploadedAt: '2026-08-20T09:00:00+07:00',
+    },
+    {
+      id: 'mod-cnc-1',
+      practicumId: 'prk-cnc',
+      sessionNumber: 1,
+      title: 'Lembar Kerja Ergonomi & K3',
+      description: 'Panduan pengukuran waktu baku dan prosedur keselamatan bengkel.',
+      fileName: 'modul-01-ergonomi-k3.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 486200,
+      sha3Hash: sha3Hex('mod-cnc-1:modul-01-ergonomi-k3.pdf'),
+      ipfsHash: 'QmDemoModulemodcnc1',
+      ipfsUrl: 'https://gateway.pinata.cloud/ipfs/QmDemoModulemodcnc1',
+      uploadedBy: 'usr-asisten-2',
+      uploadedAt: '2026-08-20T10:30:00+07:00',
+    },
+    {
+      id: 'mod-fis-1',
+      practicumId: 'prk-fis',
+      sessionNumber: 1,
+      title: 'Modul Kalibrasi & Ralat Ukur',
+      description: 'Dasar pengolahan data eksperimen dan pelaporan ketidakpastian.',
+      fileName: 'modul-01-kalibrasi-fisika.pdf',
+      mimeType: 'application/pdf',
+      fileSize: 534800,
+      sha3Hash: sha3Hex('mod-fis-1:modul-01-kalibrasi-fisika.pdf'),
+      ipfsHash: 'QmDemoModulemodfis1',
+      ipfsUrl: 'https://gateway.pinata.cloud/ipfs/QmDemoModulemodfis1',
+      uploadedBy: 'usr-asisten-1',
+      uploadedAt: '2026-08-20T11:00:00+07:00',
     },
   ];
 
@@ -986,7 +1207,7 @@ function createSeededDb(): MockDatabase {
     notifications: [
       {
         id: 'notif-001',
-        userId: 'usr-mhs-1',
+        userId: 'usr-mhs-001',
         title: 'Sertifikat & PQC Diterbitkan',
         message: 'Sertifikat Praktikum Pemrograman Web (cert-web-001) telah disahkan Dekanat dan ditandatangani ML-DSA-87.',
         category: 'CERTIFICATE',
@@ -996,6 +1217,10 @@ function createSeededDb(): MockDatabase {
       },
     ],
     passwordResetRequests: [],
+    submissions: [],
+    leaveRequests: [],
+    appeals: [],
+    revokedTokenIds: [],
   };
 }
 
@@ -1023,6 +1248,70 @@ function reSignSeededCertificatesIfEphemeral(db: MockDatabase) {
   });
 }
 
+function migrateLoadedDb(db: MockDatabase): boolean {
+  let dirty = false;
+  const seed = createSeededDb();
+
+  // Fix legacy notification userId bug ('usr-mhs-1' -> 'usr-mhs-001')
+  for (const n of db.notifications) {
+    if (n.userId === 'usr-mhs-1') {
+      n.userId = 'usr-mhs-001';
+      dirty = true;
+    }
+  }
+
+  // Ensure cross-rumpun seeded practicums exist for ARSIP, MENTRI, FISKAL
+  for (const p of seed.practicums) {
+    if (!db.practicums.some((existing) => existing.id === p.id)) {
+      db.practicums.push(p);
+      dirty = true;
+    }
+  }
+  for (const l of seed.lecturers) {
+    if (!db.lecturers.some((existing) => existing.id === l.id)) {
+      db.lecturers.push(l);
+      dirty = true;
+    }
+  }
+  for (const a of seed.assistants) {
+    if (!db.assistants.some((existing) => existing.id === a.id)) {
+      db.assistants.push(a);
+      dirty = true;
+    }
+  }
+  for (const s of seed.sessions) {
+    if (!db.sessions.some((existing) => existing.id === s.id)) {
+      db.sessions.push(s);
+      dirty = true;
+    }
+  }
+  for (const m of seed.modules) {
+    if (!db.modules.some((existing) => existing.id === m.id)) {
+      db.modules.push(m);
+      dirty = true;
+    }
+  }
+
+  if (!Array.isArray(db.submissions)) {
+    db.submissions = [];
+    dirty = true;
+  }
+  if (!Array.isArray(db.leaveRequests)) {
+    db.leaveRequests = [];
+    dirty = true;
+  }
+  if (!Array.isArray(db.appeals)) {
+    db.appeals = [];
+    dirty = true;
+  }
+  if (!Array.isArray(db.revokedTokenIds)) {
+    db.revokedTokenIds = [];
+    dirty = true;
+  }
+
+  return dirty;
+}
+
 export function getDb(): MockDatabase {
   if (!globalForMock.__sipramMockDb) {
     try {
@@ -1034,8 +1323,25 @@ export function getDb(): MockDatabase {
           if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
           if (!Array.isArray(parsed.passwordResetRequests)) parsed.passwordResetRequests = [];
           if (!Array.isArray(parsed.siweNonces)) parsed.siweNonces = [];
+          if (!Array.isArray(parsed.submissions)) parsed.submissions = [];
+          if (!Array.isArray(parsed.leaveRequests)) parsed.leaveRequests = [];
+          if (!Array.isArray(parsed.appeals)) parsed.appeals = [];
+          if (!Array.isArray(parsed.revokedTokenIds)) parsed.revokedTokenIds = [];
+          const migrated = migrateLoadedDb(parsed);
           reSignSeededCertificatesIfEphemeral(parsed);
+          // Backfill ed25519 signature if missing on existing certs
+          for (let i = 0; i < parsed.certificates.length; i += 1) {
+            const c = parsed.certificates[i];
+            if (!c.ed25519Signature) {
+              const u = parsed.users.find((x) => x.id === c.userId);
+              const p = parsed.practicums.find((x) => x.id === c.practicumId);
+              if (u && p) {
+                parsed.certificates[i] = signCertificateRecord(c, u, p);
+              }
+            }
+          }
           globalForMock.__sipramMockDb = parsed;
+          if (migrated) saveDb(parsed);
           return globalForMock.__sipramMockDb;
         }
       }
@@ -1080,6 +1386,21 @@ export function readUploadedFileSafe(storageKey?: string): Buffer | null {
   return fs.readFileSync(targetPath);
 }
 
+export function deleteUploadedFileSafe(storageKey?: string): void {
+  if (!storageKey || !/^[a-f0-9-]{36}\.[a-z0-9]{1,8}$/.test(storageKey)) {
+    return;
+  }
+  const uploadsDir = getUploadsBaseDir();
+  const targetPath = path.resolve(uploadsDir, storageKey);
+  if (targetPath.startsWith(uploadsDir + path.sep) && fs.existsSync(targetPath)) {
+    try {
+      fs.unlinkSync(targetPath);
+    } catch {
+      // Non-fatal cleanup
+    }
+  }
+}
+
 export function notifyUser(
   userId: string,
   title: string,
@@ -1115,10 +1436,64 @@ export function saveDb(db?: MockDatabase) {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(storagePath, JSON.stringify(target, null, 2), 'utf8');
+    // Atomic write-then-rename to prevent partial/corrupted JSON on concurrent writes
+    const tmpPath = `${storagePath}.tmp.${process.pid}.${Date.now()}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(target, null, 2), 'utf8');
+    fs.renameSync(tmpPath, storagePath);
   } catch {
     // Non-fatal in read-only filesystem environments
   }
+}
+
+function computeAuditEntryHash(entry: Omit<MockAuditLog, 'entryHash'>): string {
+  const canonical = JSON.stringify({
+    id: entry.id,
+    userId: entry.userId,
+    actorName: entry.actorName,
+    actorRole: entry.actorRole,
+    action: entry.action,
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    details: entry.details,
+    createdAt: entry.createdAt,
+    prevHash: entry.prevHash || 'GENESIS',
+  });
+  return sha3Hex(canonical);
+}
+
+export function verifyAuditChain(logs: MockAuditLog[]): {
+  valid: boolean;
+  checkedCount: number;
+  chainedCount: number;
+  brokenAtId: string | null;
+} {
+  // Logs are stored newest-first; walk oldest -> newest checking chained entries
+  let expectedPrev: string | null = null;
+  let chainedCount = 0;
+  for (let i = logs.length - 1; i >= 0; i -= 1) {
+    const log = logs[i];
+    if (!log.entryHash) continue;
+    chainedCount += 1;
+    if (expectedPrev && log.prevHash !== expectedPrev) {
+      return {
+        valid: false,
+        checkedCount: logs.length,
+        chainedCount,
+        brokenAtId: log.id,
+      };
+    }
+    const recomputed = computeAuditEntryHash(log);
+    if (recomputed !== log.entryHash) {
+      return {
+        valid: false,
+        checkedCount: logs.length,
+        chainedCount,
+        brokenAtId: log.id,
+      };
+    }
+    expectedPrev = log.entryHash;
+  }
+  return { valid: true, checkedCount: logs.length, chainedCount, brokenAtId: null };
 }
 
 export function recordAudit(
@@ -1129,7 +1504,8 @@ export function recordAudit(
   details: string,
 ) {
   const db = getDb();
-  db.auditLogs.unshift({
+  const prevHash = db.auditLogs[0]?.entryHash || 'GENESIS';
+  const entryBase: Omit<MockAuditLog, 'entryHash'> = {
     id: `aud-${crypto.randomUUID()}`,
     userId: actor.id,
     actorName: actor.name,
@@ -1139,9 +1515,14 @@ export function recordAudit(
     entityId,
     details,
     createdAt: new Date().toISOString(),
+    prevHash,
+  };
+  db.auditLogs.unshift({
+    ...entryBase,
+    entryHash: computeAuditEntryHash(entryBase),
   });
-  if (db.auditLogs.length > 200) {
-    db.auditLogs.length = 200;
+  if (db.auditLogs.length > 250) {
+    db.auditLogs.length = 250;
   }
 }
 
@@ -1277,6 +1658,24 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(input, 'base64url').toString('utf8');
 }
 
+export function revokeTokenId(jti?: string) {
+  if (!jti) return;
+  const db = getDb();
+  if (!Array.isArray(db.revokedTokenIds)) db.revokedTokenIds = [];
+  if (!db.revokedTokenIds.includes(jti)) {
+    db.revokedTokenIds.unshift(jti);
+    if (db.revokedTokenIds.length > 1000) {
+      db.revokedTokenIds.length = 1000;
+    }
+  }
+}
+
+export function isTokenRevoked(jti?: string): boolean {
+  if (!jti) return false;
+  const db = getDb();
+  return Array.isArray(db.revokedTokenIds) && db.revokedTokenIds.includes(jti);
+}
+
 export function signToken(
   payload: Record<string, unknown>,
   expiresInSeconds = 7 * 24 * 3600,
@@ -1285,6 +1684,7 @@ export function signToken(
   const body = base64UrlEncode(
     JSON.stringify({
       ...payload,
+      jti: typeof payload.jti === 'string' ? payload.jti : crypto.randomUUID(),
       exp: Math.floor(Date.now() / 1000) + expiresInSeconds,
     }),
   );
@@ -1295,7 +1695,7 @@ export function signToken(
   return `${header}.${body}.${sig}`;
 }
 
-export function verifyToken(token: string): { sub: string; role: Role } | null {
+export function verifyToken(token: string): { sub: string; role: Role; jti?: string; type?: string } | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -1309,14 +1709,23 @@ export function verifyToken(token: string): { sub: string; role: Role } | null {
     const parsed = JSON.parse(base64UrlDecode(body)) as {
       sub?: string;
       role?: Role;
+      jti?: string;
+      type?: string;
       exp?: number;
     };
     if (!parsed.sub || !parsed.role) return null;
     if (parsed.exp && Date.now() / 1000 > parsed.exp) return null;
-    return { sub: parsed.sub, role: parsed.role };
+    if (isTokenRevoked(parsed.jti)) return null;
+    return { sub: parsed.sub, role: parsed.role, jti: parsed.jti, type: parsed.type };
   } catch {
     return null;
   }
+}
+
+export function extractRequestToken(request: Request): string | null {
+  const auth = request.headers.get('authorization');
+  const bearerToken = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
+  return bearerToken || extractCookieToken(request);
 }
 
 function extractCookieToken(request: Request): string | null {
@@ -1335,9 +1744,7 @@ function extractCookieToken(request: Request): string | null {
 }
 
 export function getAuthUser(request: Request): MockUser | null {
-  const auth = request.headers.get('authorization');
-  const bearerToken = auth?.startsWith('Bearer ') ? auth.slice(7).trim() : null;
-  const token = bearerToken || extractCookieToken(request);
+  const token = extractRequestToken(request);
   if (!token) return null;
 
   const payload = verifyToken(token);
@@ -1390,5 +1797,6 @@ export function sanitizeUser(user: MockUser) {
     walletAddress: user.walletAddress,
     role: user.role,
     isActive: user.isActive,
+    totpEnabled: Boolean(user.totpEnabled),
   };
 }

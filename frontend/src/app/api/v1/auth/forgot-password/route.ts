@@ -2,7 +2,23 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getDb, notifyUser, saveDb } from '@/lib/mockDb';
 
+import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+
 export async function POST(request: Request) {
+  const ip = getClientIp(request.headers);
+  const rate = checkRateLimit(`forgot:${ip}`, 6, 10 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        message: `Terlalu banyak permintaan reset sandi. Coba lagi dalam ${rate.retryAfterSeconds} detik.`,
+      },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rate.retryAfterSeconds) },
+      },
+    );
+  }
+
   const body = (await request.json().catch(() => null)) as { email?: string } | null;
   const email = body?.email?.trim().toLowerCase() || '';
 

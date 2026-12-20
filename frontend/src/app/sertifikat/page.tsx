@@ -8,12 +8,12 @@ import {
   Award,
   CheckCircle2,
   FileCheck2,
-  FileUp,
   Printer,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
 import { API_ROOT, readApiError } from '@/lib/api';
+import { FileDropzone } from '@/components/FileDropzone';
 
 type UploadVerificationResult = {
   verified: boolean;
@@ -178,25 +178,14 @@ export default function CertificateLookupPage() {
               >
                 File Sertifikat (PDF, PNG, JPG, atau .sipram.json · Maks. 5 MB)
               </label>
-              <label
-                htmlFor="certificate-file"
-                className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-[#F8FAFC] px-4 py-6 text-center transition-colors hover:border-[#e53b27]"
-              >
-                <FileUp size={24} className="mb-2 text-[#e53b27]" aria-hidden="true" />
-                <span className="text-sm font-semibold text-[#08243a]">
-                  {file ? file.name : 'Pilih berkas sertifikat untuk diuji'}
-                </span>
-                <span className="mt-1 text-xs text-slate-500">
-                  Sistem menghitung SHA3-256 dan memverifikasi tanda tangan ML-DSA-87 (FIPS 204)
-                </span>
-                <input
-                  id="certificate-file"
-                  type="file"
-                  accept=".pdf,.png,.jpg,.jpeg,.json"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  className="sr-only"
-                />
-              </label>
+              <FileDropzone
+                id="certificate-file"
+                accept=".pdf,.png,.jpg,.jpeg,.json"
+                file={file}
+                onFileChange={setFile}
+                label="Pilih atau seret berkas sertifikat untuk diuji"
+                hint="PDF, PNG, JPG, atau .sipram.json · maks 5 MB (SHA3-256 + ML-DSA-87)"
+              />
             </div>
 
             <div>

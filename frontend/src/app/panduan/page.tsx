@@ -11,8 +11,8 @@ const preparationChecklist = [
     desc: 'Periksa prasyarat mata kuliah program studi, ketersediaan kuota kelas, serta pembagian jadwal sesi agar tidak bentrok dengan perkuliahan teori.',
   },
   {
-    title: 'Rekening Pembayaran VA BNI',
-    desc: 'Siapkan akses kanal pembayaran BNI (Mobile Banking, ATM, atau teller) untuk melunasi tagihan Virtual Account sesuai kode registrasi.',
+    title: 'Kanal Pembayaran Midtrans',
+    desc: 'Siapkan akses kanal pembayaran Midtrans (Snap, Virtual Account BNI, atau QRIS e-Wallet / m-Banking) untuk melunasi biaya administrasi praktikum.',
   },
 ];
 
@@ -43,12 +43,12 @@ const steps = [
   },
   {
     num: '03',
-    title: 'Selesaikan Pembayaran VA BNI',
+    title: 'Selesaikan Pembayaran via Midtrans',
     tag: 'Administrasi Keuangan',
-    desc: 'Setelah pendaftaran tercatat, lakukan pembayaran biaya administrasi praktikum melalui nomor Virtual Account BNI yang tertera pada tagihan.',
+    desc: 'Setelah pendaftaran disetujui Kepala Lab, buka Cek Status dan pilih metode Midtrans Snap, Virtual Account BNI, atau QRIS sesuai nominal tagihan.',
     bullets: [
-      'Bayar sesuai nominal tepat yang muncul pada rincian mata praktikum.',
-      'Simpan bukti transfer hingga status berubah menjadi terverifikasi.',
+      'Bayar sesuai nominal tepat yang tertera pada invoice Midtrans.',
+      'Gunakan tombol Cek Status Midtrans atau tunggu webhook otomatis hingga status aktif.',
     ],
     ctaLabel: 'Pantau di Cek Status',
     ctaHref: '/cek-status',
@@ -93,16 +93,16 @@ const steps = [
 
 const registrationFaqs = [
   {
-    q: 'Apakah saya harus login dulu sebelum mengisi formulir pendaftaran?',
-    a: 'Ya. Formulir pendaftaran dan riwayat status hanya terhubung dengan akun mahasiswa yang sudah masuk ke portal SIPRAM.',
+    q: 'Apakah saya bisa melihat katalog & jadwal praktikum sebelum login?',
+    a: 'Ya. Daftar mata praktikum aktif lintas 4 rumpun (ELITS, ARSIP, MENTRI, FISKAL) dan jadwal sesi umum dapat dilihat publik. Login hanya diperlukan saat mengirim pendaftaran, membayar, dan memindai presensi QR.',
   },
   {
     q: 'Bagaimana jika kuota mata praktikum yang dipilih sudah penuh?',
     a: 'Pilih sesi atau gelombang praktikum lain yang masih memiliki kuota tersedia, atau hubungi koordinator laboratorium rumpun terkait untuk penjadwalan tambahan.',
   },
   {
-    q: 'Berapa lama status pembayaran VA BNI terverifikasi di portal?',
-    a: 'Konfirmasi pembayaran melalui Virtual Account BNI diproses otomatis. Kamu dapat menekan tombol muat ulang pada halaman Cek Status untuk melihat pembaruan terbaru.',
+    q: 'Berapa lama status pembayaran Midtrans terverifikasi di portal?',
+    a: 'Konfirmasi melalui Midtrans Snap, Virtual Account BNI, maupun QRIS diproses otomatis melalui webhook. Kamu juga dapat menekan tombol Cek Status Midtrans pada halaman Cek Status untuk sinkronisasi instan.',
   },
   {
     q: 'Apakah mahasiswa bisa mendaftar lebih dari satu mata praktikum sekaligus?',
@@ -122,7 +122,8 @@ export default function GuidePage() {
             </h1>
             <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-200">
               Ikuti langkah-langkah resmi berikut mulai dari aktivasi akun portal, pemilihan mata
-              praktikum, pelunasan Virtual Account BNI, hingga penerbitan sertifikat.
+              praktikum, pelunasan via Midtrans (Snap, Virtual Account BNI, QRIS), hingga penerbitan
+              sertifikat PQC.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
