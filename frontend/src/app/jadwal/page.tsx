@@ -20,6 +20,7 @@ import { useAuth } from '@/components/AuthProvider';
 import { useToast } from '@/components/ToastProvider';
 import { TableSkeleton } from '@/components/Skeleton';
 import { StudentAcademicPanels } from '@/components/StudentAcademicPanels';
+import { QrScannerModal } from '@/components/QrScannerModal';
 
 type Registration = {
   id: string;
@@ -268,79 +269,20 @@ export default function SchedulePage() {
     await submitQrToken(qrToken);
   }
 
-  async function startCameraScanner() {
+  function startCameraScanner() {
     setCameraMessage('');
     setScanResult(null);
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
-      setCameraMessage('Browser atau frame ini tidak mengizinkan akses kamera. Gunakan input token manual di bawah.');
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraActive(true);
-
-      requestAnimationFrame(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
-        }
-      });
-
-      const DetectorCtor = (
-        window as unknown as {
-          BarcodeDetector?: new (opts: { formats: string[] }) => BarcodeDetectorLike;
-        }
-      ).BarcodeDetector;
-
-      if (!DetectorCtor) {
-        setCameraMessage(
-          'Kamera aktif, namun deteksi QR otomatis belum didukung di browser ini. Silakan baca kode token dan masukkan manual.',
-        );
-        return;
-      }
-
-      const detector = new DetectorCtor({ formats: ['qr_code'] });
-      let detecting = false;
-
-      const scanFrame = async () => {
-        if (!streamRef.current) return;
-        const video = videoRef.current;
-        if (video && video.readyState >= 2 && !detecting) {
-          detecting = true;
-          try {
-            const barcodes = await detector.detect(video);
-            const value = barcodes.find((b) => b.rawValue)?.rawValue?.trim();
-            if (value) {
-              setQrToken(value);
-              await submitQrToken(value);
-              return;
-            }
-          } catch {
-            // Ignore transient frame decode errors
-          } finally {
-            detecting = false;
-          }
-        }
-        rafRef.current = requestAnimationFrame(() => {
-          void scanFrame();
-        });
-      };
-
-      rafRef.current = requestAnimationFrame(() => {
-        void scanFrame();
-      });
-    } catch {
-      stopCamera();
-      setCameraMessage(
-        'Izin kamera ditolak atau kamera tidak ditemukan. Pastikan izin kamera aktif atau masukkan token secara manual.',
-      );
-    }
+    setCameraActive(true);
   }
+
+  const handleQrDetected = useCallback(
+    (value: string) => {
+      setCameraActive(false);
+      setQrToken(value);
+      void submitQrToken(value);
+    },
+    [submitQrToken],
+  );
 
   return (
     <div className="portal-subpage">
@@ -386,19 +328,13 @@ export default function SchedulePage() {
             </div>
           </div>
 
-          {cameraActive && (
-            <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                className="mx-auto max-h-64 w-full object-cover"
-              />
-              <p className="bg-[#08243a] px-3 py-2 text-center text-xs text-white/80">
-                Arahkan kamera ke QR presensi yang ditampilkan Asisten Lab di proyektor.
-              </p>
-            </div>
-          )}
+          <QrScannerModal
+            open={cameraActive}
+            title="Pindai QR Presensi"
+            description="Arahkan kamera ke QR presensi di proyektor. Mendukung iPhone/Safari, Firefox, Chrome & Android."
+            onDetected={handleQrDetected}
+            onClose={() => setCameraActive(false)}
+          />
 
           {cameraMessage && (
             <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">

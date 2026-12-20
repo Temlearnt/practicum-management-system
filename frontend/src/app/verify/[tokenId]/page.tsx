@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   FileDown,
   Globe,
   Lock,
@@ -85,6 +86,7 @@ const copy = {
     copyErr: 'Tidak dapat menyalin tautan secara otomatis.',
     pdf: 'Unduh PDF Resmi',
     vc: 'Unduh W3C VC',
+    linkedin: 'Tambah ke LinkedIn',
     print: 'Cetak',
     certKicker: 'Sertifikat Penyelesaian Praktikum',
     certHeadingA: 'Sertifikat',
@@ -123,6 +125,7 @@ const copy = {
     copyErr: 'Unable to copy the link automatically.',
     pdf: 'Download Official PDF',
     vc: 'Download W3C VC',
+    linkedin: 'Add to LinkedIn',
     print: 'Print',
     certKicker: 'Certificate of Laboratory Completion',
     certHeadingA: 'Practicum',
@@ -220,10 +223,25 @@ export default function VerifyPage() {
   const vcHref =
     certificate.links?.vcUrl ||
     `${API_ROOT}/certificates/verify/${encodeURIComponent(certificate.id)}?format=vc`;
-  const pdfHref =
+  const pdfHref = `${
     certificate.links?.pdfUrl ||
-    `${API_ROOT}/certificates/verify/${encodeURIComponent(certificate.id)}?format=pdf`;
+    `${API_ROOT}/certificates/verify/${encodeURIComponent(certificate.id)}?format=pdf`
+  }${certificate.links?.pdfUrl?.includes('?') ? '&' : '?'}lang=${lang}`;
   const crlHref = certificate.links?.crlUrl || `${API_ROOT}/certificates/crl`;
+  const issuedDateObj = new Date(certificate.issuedAt || certificate.createdAt || Date.now());
+  const linkedInParams = new URLSearchParams({
+    startTask: 'CERTIFICATION_NAME',
+    name: `${certificate.practicum?.name || 'Praktikum Laboratorium'}${certificate.practicum?.code ? ` (${certificate.practicum.code})` : ''}`,
+    organizationName: 'Fakultas Teknik Universitas Krisnadwipayana',
+    issueYear: String(issuedDateObj.getUTCFullYear() || 2026),
+    issueMonth: String((issuedDateObj.getUTCMonth() || 0) + 1),
+    certId: certificate.id,
+    certUrl:
+      typeof window !== 'undefined'
+        ? window.location.href
+        : `https://sipram.ft-unkris.ac.id/verify/${encodeURIComponent(certificate.id)}`,
+  });
+  const linkedInUrl = `https://www.linkedin.com/profile/add?${linkedInParams.toString()}`;
 
   return (
     <div className="portal-subpage verify-page">
@@ -283,6 +301,17 @@ export default function VerifyPage() {
               </>
             )}
           </button>
+          {!isRevoked && (
+            <a
+              href={linkedInUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-[#0a66c2]/30 bg-[#0a66c2]/5 px-3.5 text-xs font-semibold text-[#0a66c2] transition-colors hover:bg-[#0a66c2] hover:text-white"
+            >
+              <ExternalLink size={14} aria-hidden="true" />
+              <span>{t.linkedin}</span>
+            </a>
+          )}
           <a
             href={pdfHref}
             download

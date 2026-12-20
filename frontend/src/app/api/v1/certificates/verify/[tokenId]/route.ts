@@ -171,6 +171,7 @@ export async function GET(
       sbtTxHash: cert.sbtTxHash,
       verifyUrl,
       revokeReason: cert.revokeReason,
+      lang: searchParams.get('lang') === 'en' ? 'en' : 'id',
     });
     return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,

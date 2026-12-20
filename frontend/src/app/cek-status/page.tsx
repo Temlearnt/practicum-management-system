@@ -579,31 +579,80 @@ export default function StatusPage() {
           </div>
         </div>
 
-        {user && rows.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter status">
-            {(
-              [
-                ['all', 'Semua'],
-                ['waiting', 'Menunggu & Bayar'],
-                ['active', 'Aktif'],
-                ['done', 'Selesai / Arsip'],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setFilterTab(key)}
-                className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
-                  filterTab === key
-                    ? 'bg-[#08243a] text-white'
-                    : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300 hover:text-[#08243a]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
+        {user && rows.length > 0 && (() => {
+          const pendingCount = rows.filter((r) => r.status === 'PENDING').length;
+          const unpaidCount = rows.filter((r) => r.status === 'APPROVED').length;
+          const activeCount = rows.filter((r) => r.status === 'ACTIVE').length;
+          const certCount = rows.filter((r) => Boolean(r.certificate)).length;
+          return (
+            <>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => setFilterTab('waiting')}
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 text-left transition-colors hover:border-[#08243a]"
+                >
+                  <span className="text-[11px] font-medium text-slate-500">Menunggu Persetujuan</span>
+                  <strong className="mono-num mt-0.5 block text-xl font-extrabold text-[#08243a]">
+                    {pendingCount}
+                  </strong>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterTab('waiting')}
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 text-left transition-colors hover:border-[#e53b27]"
+                >
+                  <span className="text-[11px] font-medium text-slate-500">Menunggu Pembayaran</span>
+                  <strong className="mono-num mt-0.5 block text-xl font-extrabold text-[#e53b27]">
+                    {unpaidCount}
+                  </strong>
+                </button>
+                <Link
+                  href="/jadwal"
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 text-left transition-colors hover:border-[#1f5c43]"
+                >
+                  <span className="text-[11px] font-medium text-slate-500">Kelas Aktif / Jadwal →</span>
+                  <strong className="mono-num mt-0.5 block text-xl font-extrabold text-[#1f5c43]">
+                    {activeCount}
+                  </strong>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setFilterTab('done')}
+                  className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 text-left transition-colors hover:border-[#08243a]"
+                >
+                  <span className="text-[11px] font-medium text-slate-500">Sertifikat Terbit</span>
+                  <strong className="mono-num mt-0.5 block text-xl font-extrabold text-[#08243a]">
+                    {certCount}
+                  </strong>
+                </button>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Filter status">
+                {(
+                  [
+                    ['all', 'Semua'],
+                    ['waiting', 'Menunggu & Bayar'],
+                    ['active', 'Aktif'],
+                    ['done', 'Selesai / Arsip'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilterTab(key)}
+                    className={`min-h-[36px] whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
+                      filterTab === key
+                        ? 'bg-[#08243a] text-white'
+                        : 'border border-slate-200 bg-[#F8FAFC] text-slate-600 hover:border-slate-300 hover:text-[#08243a]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          );
+        })()}
 
         {authLoading || (user && loading) ? (
           <div className="mt-4">

@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowRight, Bell, CheckCheck, LogOut, Menu, UserCheck, X } from 'lucide-react';
+import { ArrowRight, Bell, CheckCheck, LogOut, Menu, Search, UserCheck, X } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { apiFetch } from '@/lib/api';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderNotification {
   id: string;
@@ -180,7 +181,23 @@ export function SiteHeader() {
             })}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('sipram:open-search'))}
+              aria-label="Cari cepat (Ctrl+K)"
+              title="Cari cepat (Ctrl+K)"
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-2.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-300 hover:text-[#08243a]"
+            >
+              <Search size={15} aria-hidden="true" />
+              <span className="hidden lg:inline">Cari…</span>
+              <kbd className="mono-num hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 lg:inline">
+                ⌘K
+              </kbd>
+            </button>
+            <div className="hidden sm:block">
+              <PWAInstallButton compact />
+            </div>
             {user ? (
               <>
                 <div className="relative" ref={bellRef}>
