@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
 import { Camera, X } from 'lucide-react';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 interface BarcodeDetectorLike {
   detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
@@ -42,6 +43,13 @@ export function QrScannerModal({
       videoRef.current.srcObject = null;
     }
   }, []);
+
+  const handleClose = useCallback(() => {
+    stopStream();
+    onClose();
+  }, [stopStream, onClose]);
+
+  const dialogRef = useFocusTrap<HTMLDivElement>(open, handleClose);
 
   useEffect(() => {
     if (!open) {
@@ -174,7 +182,11 @@ export function QrScannerModal({
       aria-label={title}
       className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="inline-flex items-center gap-2 font-display text-base font-bold text-[#08243a]">

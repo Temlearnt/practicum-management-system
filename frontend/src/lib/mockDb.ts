@@ -133,6 +133,7 @@ export interface MockAttendanceQR {
   practicumId: string;
   sessionId: string;
   token: string;
+  rotatingSecret?: string;
   expiresAt: string;
   createdBy: string;
   createdAt: string;
@@ -249,6 +250,13 @@ export interface MockSubmission {
   storageKey?: string;
   sha3Hash: string;
   status: 'SUBMITTED' | 'REVIEWED' | 'REVISION';
+  version?: number;
+  isLate?: boolean;
+  rubric?: {
+    format: number;
+    analysis: number;
+    conclusion: number;
+  };
   score?: number;
   feedback?: string;
   submittedAt: string;

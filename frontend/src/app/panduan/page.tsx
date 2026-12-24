@@ -112,15 +112,15 @@ const registrationFaqs = [
 
 export default function GuidePage() {
   return (
-    <div className="bg-white text-[#08243a]">
+    <div className="bg-white text-[#211F20]">
       {/* Clean Page Header */}
-      <section className="border-b border-slate-200/80 bg-[#08243a] px-6 py-16 text-white md:py-20">
+      <section className="border-b border-slate-200/80 bg-[#00385D] px-6 py-16 text-white md:py-20">
         <div className="mx-auto max-w-[1160px]">
           <div className="max-w-3xl">
             <h1 className="font-display text-3xl font-semibold tracking-tight text-white sm:text-5xl text-balance">
               Panduan pendaftaran praktikum Fakultas Teknik.
             </h1>
-            <p className="mt-4 max-w-2xl text-base leading-relaxed text-slate-200">
+            <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#E3ECF2]">
               Ikuti langkah-langkah resmi berikut mulai dari aktivasi akun portal, pemilihan mata
               praktikum, pelunasan via Midtrans (Snap, Virtual Account BNI, QRIS), hingga penerbitan
               sertifikat PQC.
@@ -128,7 +128,7 @@ export default function GuidePage() {
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
                 href="/registrasi"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#e53b27] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#c82e1c]"
+                className="inline-flex min-h-[46px] items-center gap-2 rounded-lg bg-[#EC3E33] px-6 py-2.5 text-base font-semibold text-white transition-colors hover:bg-[#C92F26]"
               >
                 <span>Mulai Pendaftaran</span>
                 <ArrowRight size={16} aria-hidden="true" />
@@ -145,13 +145,13 @@ export default function GuidePage() {
       </section>
 
       {/* Persiapan Sebelum Mendaftar */}
-      <section className="border-b border-slate-200/80 bg-[#F1F4F9] px-6 py-16 md:py-20">
+      <section className="border-b border-slate-200/80 bg-[#F2F4F5] px-6 py-16 md:py-20">
         <div className="mx-auto max-w-[1160px]">
           <div className="max-w-2xl">
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#08243a] sm:text-3xl">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#00385D] sm:text-3xl">
               Persiapan sebelum mendaftar
             </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="mt-2.5 text-sm leading-relaxed text-[#211F20] sm:text-base">
               Siapkan tiga hal berikut agar proses pengisian formulir dan verifikasi pembayaran
               berjalan lancar tanpa kendala administratif.
             </p>
@@ -166,14 +166,14 @@ export default function GuidePage() {
                 <div className="flex items-start gap-2.5">
                   <Check
                     size={16}
-                    className="mt-1 shrink-0 text-[#e53b27]"
+                    className="mt-1 shrink-0 text-[#C92F26]"
                     aria-hidden="true"
                   />
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#08243a]">
+                    <h3 className="font-display text-lg font-semibold text-[#00385D]">
                       {item.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+                    <p className="mt-2 text-sm leading-relaxed text-[#211F20]">{item.desc}</p>
                   </div>
                 </div>
               </article>
@@ -186,17 +186,17 @@ export default function GuidePage() {
       <section className="mx-auto max-w-[1160px] px-6 py-20 md:py-24">
         <div className="grid items-start gap-12 lg:grid-cols-[0.78fr_1.22fr]">
           <div className="lg:sticky lg:top-24">
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#08243a] sm:text-3xl text-balance">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#00385D] sm:text-3xl text-balance">
               Enam tahap berurutan dari masuk portal sampai sertifikat terbit.
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="mt-3 text-sm leading-relaxed text-[#211F20] sm:text-base">
               Setiap tahap terhubung langsung dengan menu terkait di portal SIPRAM. Pastikan kamu
               menyelesaikan tahap sebelumnya sebelum berlanjut ke tahap berikutnya.
             </p>
             <div className="mt-6">
               <Link
                 href="/registrasi"
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#08243a] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#e53b27]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#C92F26] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#A8241C]"
               >
                 <span>Buka Formulir Registrasi</span>
                 <ArrowRight size={14} aria-hidden="true" />
@@ -211,19 +211,19 @@ export default function GuidePage() {
                 className="rounded-xl border border-slate-200 bg-white p-6 sm:p-7"
               >
                 <div className="flex items-center justify-between text-xs text-slate-500">
-                  <span className="font-medium text-[#e53b27]">{step.tag}</span>
-                  <span className="font-mono tabular-nums text-slate-400">{step.num}</span>
+                  <span className="font-semibold text-[#C92F26]">{step.tag}</span>
+                  <span className="tabular-nums text-slate-500">{step.num}</span>
                 </div>
-                <h3 className="mt-3 font-display text-xl font-semibold text-[#08243a]">
+                <h3 className="mt-3 font-display text-xl font-semibold text-[#00385D]">
                   {step.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{step.desc}</p>
-                <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-700">
+                <p className="mt-2 text-sm leading-relaxed text-[#211F20]">{step.desc}</p>
+                <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-[#211F20]">
                   {step.bullets.map((bullet) => (
                     <li key={bullet} className="flex items-start gap-2.5">
                       <Check
                         size={15}
-                        className="mt-1 shrink-0 text-[#e53b27]"
+                        className="mt-1 shrink-0 text-[#C92F26]"
                         aria-hidden="true"
                       />
                       <span>{bullet}</span>
@@ -233,7 +233,7 @@ export default function GuidePage() {
                 <div className="mt-5">
                   <Link
                     href={step.ctaHref}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#08243a] transition-colors hover:text-[#e53b27]"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00385D] transition-colors hover:text-[#C92F26]"
                   >
                     <span>{step.ctaLabel}</span>
                     <ArrowRight size={13} aria-hidden="true" />
@@ -246,27 +246,27 @@ export default function GuidePage() {
       </section>
 
       {/* FAQ Pendaftaran */}
-      <section className="border-t border-slate-200/80 bg-[#F8FAFC] px-6 py-20">
+      <section className="border-t border-slate-200/80 bg-[#F2F4F5] px-6 py-20">
         <div className="mx-auto grid max-w-[1160px] items-start gap-12 lg:grid-cols-[0.85fr_1.15fr]">
           <div>
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#08243a] sm:text-3xl">
+            <h2 className="font-display text-2xl font-semibold tracking-tight text-[#00385D] sm:text-3xl">
               Pertanyaan seputar pendaftaran
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="mt-3 text-sm leading-relaxed text-[#211F20] sm:text-base">
               Jawaban atas kendala umum saat melakukan pendaftaran dan pembayaran praktikum di
               portal SIPRAM.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
                 href="/registrasi"
-                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#e53b27] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#c82e1c]"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-[#C92F26] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#A8241C]"
               >
                 <span>Daftar Sekarang</span>
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
               <Link
                 href="/jadwal"
-                className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-white px-5 py-2 text-xs font-semibold text-[#08243a] transition-colors hover:border-slate-300"
+                className="inline-flex min-h-[42px] items-center rounded-lg border border-slate-200 bg-white px-5 py-2 text-xs font-semibold text-[#00385D] transition-colors hover:border-[#00385D]"
               >
                 Lihat Jadwal Lab
               </Link>
@@ -276,15 +276,15 @@ export default function GuidePage() {
           <div className="divide-y divide-slate-200 border-y border-slate-200 bg-white px-6">
             {registrationFaqs.map((item) => (
               <details key={item.q} className="group py-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[#08243a]">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-[#00385D]">
                   <span>{item.q}</span>
                   <ChevronDown
                     size={16}
-                    className="shrink-0 text-slate-500 transition-transform duration-200 group-open:rotate-180"
+                    className="shrink-0 text-[#C92F26] transition-transform duration-200 group-open:rotate-180"
                     aria-hidden="true"
                   />
                 </summary>
-                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{item.a}</p>
+                <p className="mt-2.5 text-sm leading-relaxed text-[#211F20]">{item.a}</p>
               </details>
             ))}
           </div>

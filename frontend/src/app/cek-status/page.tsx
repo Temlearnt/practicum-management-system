@@ -174,6 +174,14 @@ export default function StatusPage() {
       if (!response.ok) throw new Error(await readApiError(response));
       const data = (await response.json()) as Registration[];
       setRows(data);
+      try {
+        window.localStorage.setItem(
+          `sipram-offline-regs-${user.id}`,
+          JSON.stringify({ savedAt: Date.now(), items: data }),
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
       const mt = data.find((r) => r.midtrans)?.midtrans || null;
       setMidtransCfg(mt);
       if (notifRes.ok) {
@@ -185,6 +193,31 @@ export default function StatusPage() {
         setUnreadCount(notifData.unreadCount || 0);
       }
     } catch (err) {
+      try {
+        const cached = window.localStorage.getItem(`sipram-offline-regs-${user.id}`);
+        if (cached) {
+          const parsed = JSON.parse(cached) as
+            | Registration[]
+            | { savedAt?: number; items?: Registration[] };
+          const maxAgeMs = 24 * 60 * 60 * 1000;
+          if (Array.isArray(parsed)) {
+            window.localStorage.removeItem(`sipram-offline-regs-${user.id}`);
+          } else if (
+            parsed &&
+            Array.isArray(parsed.items) &&
+            typeof parsed.savedAt === 'number' &&
+            Date.now() - parsed.savedAt <= maxAgeMs
+          ) {
+            setRows(parsed.items);
+            setError('');
+            return;
+          } else {
+            window.localStorage.removeItem(`sipram-offline-regs-${user.id}`);
+          }
+        }
+      } catch {
+        // Ignore malformed cache
+      }
       setError(err instanceof Error ? err.message : 'Status belum dapat dimuat.');
     } finally {
       setLoading(false);
@@ -584,9 +617,40 @@ export default function StatusPage() {
           const unpaidCount = rows.filter((r) => r.status === 'APPROVED').length;
           const activeCount = rows.filter((r) => r.status === 'ACTIVE').length;
           const certCount = rows.filter((r) => Boolean(r.certificate)).length;
+          const steps = [
+            { label: 'Daftar', done: rows.length > 0 },
+            { label: 'ACC Lab', done: unpaidCount > 0 || activeCount > 0 || certCount > 0 },
+            { label: 'Bayar', done: activeCount > 0 || certCount > 0 },
+            { label: 'Presensi', done: rows.some((r) => (r.attendanceSummary?.present || 0) > 0) },
+            { label: 'Sertifikat', done: certCount > 0 },
+          ];
           return (
             <>
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-[#F8FAFC] px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  <strong className="text-[#08243a]">Alur Saya:</strong>
+                  {steps.map((st, idx) => (
+                    <span
+                      key={st.label}
+                      className={`inline-flex items-center gap-1 font-semibold ${
+                        st.done ? 'text-[#1f5c43]' : 'text-slate-400'
+                      }`}
+                    >
+                      <span className="mono-num">{idx + 1}.</span>
+                      <span>{st.label}</span>
+                    </span>
+                  ))}
+                </div>
+                {user.nim && (
+                  <Link
+                    href={`/portofolio/${encodeURIComponent(user.nim)}`}
+                    className="shrink-0 whitespace-nowrap font-semibold text-[#e53b27] hover:underline"
+                  >
+                    Portofolio Publik Saya →
+                  </Link>
+                )}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <button
                   type="button"
                   onClick={() => setFilterTab('waiting')}

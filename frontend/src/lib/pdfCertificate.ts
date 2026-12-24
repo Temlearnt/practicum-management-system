@@ -29,14 +29,36 @@ export interface CertificatePdfInput {
   lang?: 'id' | 'en';
 }
 
-function pdfEscape(input: string): string {
-  return input
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^\x20-\x7E]/g, '')
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
+export function pdfEscape(input: string): string {
+  const nfc = input.normalize('NFC');
+  let out = '';
+  for (let i = 0; i < nfc.length; i++) {
+    const ch = nfc[i];
+    const code = nfc.charCodeAt(i);
+    if (ch === '\\') out += '\\\\';
+    else if (ch === '(') out += '\\(';
+    else if (ch === ')') out += '\\)';
+    else if (code >= 0x20 && code <= 0x7e) out += ch;
+    else if (code >= 0xa0 && code <= 0xff) {
+      out += `\\${code.toString(8).padStart(3, '0')}`;
+    } else if (ch === '–' || ch === '—') {
+      out += '-';
+    } else if (ch === '’' || ch === '‘') {
+      out += "'";
+    } else if (ch === '“' || ch === '”') {
+      out += '"';
+    } else if (ch === '·' || ch === '•') {
+      out += '\\267';
+    } else {
+      // Transliterate any remaining accented character cleanly
+      const stripped = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+      for (let j = 0; j < stripped.length; j++) {
+        const sc = stripped.charCodeAt(j);
+        if (sc >= 0x20 && sc <= 0x7e) out += stripped[j];
+      }
+    }
+  }
+  return out;
 }
 
 function estimateTextWidth(text: string, font: 'F1' | 'F2' | 'F3', size: number): number {
@@ -315,9 +337,9 @@ export function generateCertificatePdfBuffer(input: CertificatePdfInput): Buffer
     '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n',
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n',
     `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>\nendobj\n`,
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n',
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n',
-    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n',
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n',
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n',
+    '6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>\nendobj\n',
     `7 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n${streamContent}\nendstream\nendobj\n`,
   ];
 

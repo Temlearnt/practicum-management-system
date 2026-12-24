@@ -100,6 +100,17 @@ export async function POST(request: Request) {
   const sha3Hash = sha3Hex(buffer);
   const storageKey = saveUploadedFileSafe(buffer, rawExt);
 
+  const priorVersions = db.submissions.filter(
+    (s) => s.sessionId === session.id && s.userId === user.id,
+  ).length;
+  const sessionStartMs = new Date(session.scheduledAt).getTime();
+  const deadlineMs =
+    Number.isFinite(sessionStartMs)
+      ? sessionStartMs + (Number(session.duration) || 120) * 60 * 1000 + 48 * 60 * 60 * 1000
+      : null;
+  const submittedAt = new Date().toISOString();
+  const isLate = deadlineMs !== null ? Date.now() > deadlineMs : false;
+
   const submission = {
     id: `sub-${crypto.randomUUID().slice(0, 8)}`,
     registrationId: registration.id,
@@ -114,7 +125,9 @@ export async function POST(request: Request) {
     storageKey,
     sha3Hash,
     status: 'SUBMITTED' as const,
-    submittedAt: new Date().toISOString(),
+    version: priorVersions + 1,
+    isLate,
+    submittedAt,
   };
 
   db.submissions.unshift(submission);

@@ -1,12 +1,11 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   CalendarDays,
   Camera,
-  CameraOff,
   CheckCircle2,
   Clock3,
   Download,
@@ -55,10 +54,6 @@ type PracticumModule = {
 
 type ScheduleItem = Session & { practicum: { code: string; name: string } };
 
-interface BarcodeDetectorLike {
-  detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
-}
-
 export default function SchedulePage() {
   const { user, loading: authLoading } = useAuth();
   const { showToast } = useToast();
@@ -72,34 +67,7 @@ export default function SchedulePage() {
   const [scanBusy, setScanBusy] = useState(false);
   const [scanResult, setScanResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
-  const [cameraMessage, setCameraMessage] = useState('');
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
   const [error, setError] = useState('');
-
-  const stopCamera = useCallback(() => {
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (streamRef.current) {
-      for (const track of streamRef.current.getTracks()) {
-        track.stop();
-      }
-      streamRef.current = null;
-    }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-    setCameraActive(false);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      stopCamera();
-    };
-  }, [stopCamera]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -251,7 +219,7 @@ export default function SchedulePage() {
         setScanResult({ ok: true, text: okText });
         showToast(okText, 'success', 'Presensi QR');
         setQrToken('');
-        stopCamera();
+        setCameraActive(false);
         await load();
       } catch (err) {
         const failText = err instanceof Error ? err.message : 'Token presensi tidak valid.';
@@ -261,7 +229,7 @@ export default function SchedulePage() {
         setScanBusy(false);
       }
     },
-    [load, showToast, stopCamera],
+    [load, showToast],
   );
 
   async function handleScanSubmit(event: FormEvent) {
@@ -270,7 +238,6 @@ export default function SchedulePage() {
   }
 
   function startCameraScanner() {
-    setCameraMessage('');
     setScanResult(null);
     setCameraActive(true);
   }
@@ -305,25 +272,14 @@ export default function SchedulePage() {
           <div className="portal-card-title">
             <span>Presensi QR Sesi Praktikum</span>
             <div className="flex items-center gap-2">
-              {!cameraActive ? (
-                <button
-                  type="button"
-                  onClick={() => void startCameraScanner()}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
-                >
-                  <Camera size={14} aria-hidden="true" />
-                  <span>Pindai Kamera</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={stopCamera}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#e53b27] px-3 text-xs font-semibold text-white"
-                >
-                  <CameraOff size={14} aria-hidden="true" />
-                  <span>Tutup Kamera</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={startCameraScanner}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3.5 text-xs font-semibold text-[#08243a] hover:border-[#08243a]"
+              >
+                <Camera size={14} aria-hidden="true" />
+                <span>Pindai Kamera</span>
+              </button>
               <QrCode size={18} aria-hidden="true" />
             </div>
           </div>
@@ -335,12 +291,6 @@ export default function SchedulePage() {
             onDetected={handleQrDetected}
             onClose={() => setCameraActive(false)}
           />
-
-          {cameraMessage && (
-            <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              {cameraMessage}
-            </div>
-          )}
 
           <form onSubmit={handleScanSubmit} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <input

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sipram-shell-v1';
+const CACHE_NAME = 'sipram-shell-v2';
 const STATIC_ASSETS = [
   '/',
   '/jadwal',
@@ -18,6 +18,12 @@ self.addEventListener('install', (event) => {
       .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -43,8 +49,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for HTML navigations with cache fallback for offline lab signal
-  if (request.mode === 'navigate') {
+  // Network-first for HTML navigations & Next.js JS/CSS chunks so server HTML and
+  // client bundles always stay in sync (prevents hydration mismatch after updates).
+  if (request.mode === 'navigate' || url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
       fetch(request)
         .then((res) => {
@@ -54,15 +61,18 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/'))),
+        .catch(() =>
+          caches.match(request).then((cached) =>
+            cached || (request.mode === 'navigate' ? caches.match('/') : Response.error()),
+          ),
+        ),
     );
     return;
   }
 
-  // Stale-while-revalidate for static assets (images, fonts, CSS, JS chunks)
+  // Stale-while-revalidate strictly for immutable media assets (images, icons, fonts)
   if (
     url.pathname.startsWith('/assets/') ||
-    url.pathname.startsWith('/_next/static/') ||
     /\.(png|jpg|jpeg|svg|webp|ico|woff2?)$/i.test(url.pathname)
   ) {
     event.respondWith(

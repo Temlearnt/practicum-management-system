@@ -1,16 +1,21 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Download, FileCheck2, HelpCircle } from 'lucide-react';
+import { CalendarClock, Download, Eye, FileCheck2, HelpCircle, X } from 'lucide-react';
 import { apiFetch, readApiError } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 type SubmissionRow = {
   id: string;
   title: string;
   fileName: string;
+  mimeType?: string;
   sha3Hash: string;
   status: 'SUBMITTED' | 'REVIEWED' | 'REVISION';
+  version?: number;
+  isLate?: boolean;
+  rubric?: { format: number; analysis: number; conclusion: number };
   score?: number;
   feedback?: string;
   submittedAt: string;
@@ -56,10 +61,16 @@ export function PortalServicesTab({
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [appeals, setAppeals] = useState<AppealRow[]>([]);
   const [scoreMap, setScoreMap] = useState<Record<string, string>>({});
+  const [rubricMap, setRubricMap] = useState<
+    Record<string, { format: string; analysis: string; conclusion: string }>
+  >({});
   const [feedbackMap, setFeedbackMap] = useState<Record<string, string>>({});
   const [leaveNoteMap, setLeaveNoteMap] = useState<Record<string, string>>({});
   const [replyMap, setReplyMap] = useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [previewSub, setPreviewSub] = useState<SubmissionRow | null>(null);
+  const closePreview = useCallback(() => setPreviewSub(null), []);
+  const previewDialogRef = useFocusTrap<HTMLDivElement>(Boolean(previewSub), closePreview);
 
   const canReplyAppeals = ['DOSEN', 'KEPALA_LAB', 'DEKANAT'].includes(userRole);
 
@@ -82,11 +93,21 @@ export function PortalServicesTab({
     setBusyKey(`sub-${id}`);
     try {
       const scoreRaw = scoreMap[id];
+      const rub = rubricMap[id];
+      const hasRubric =
+        rub && rub.format !== '' && rub.analysis !== '' && rub.conclusion !== '';
       const res = await apiFetch(`/submissions/${id}`, {
         method: 'PATCH',
         body: JSON.stringify({
           status,
-          score: scoreRaw !== undefined && scoreRaw !== '' ? Number(scoreRaw) : undefined,
+          score: !hasRubric && scoreRaw !== undefined && scoreRaw !== '' ? Number(scoreRaw) : undefined,
+          rubric: hasRubric
+            ? {
+                format: Number(rub.format),
+                analysis: Number(rub.analysis),
+                conclusion: Number(rub.conclusion),
+              }
+            : undefined,
           feedback: feedbackMap[id]?.trim() || undefined,
         }),
       });
@@ -170,9 +191,17 @@ export function PortalServicesTab({
               <div key={s.id} className="space-y-2.5 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <span className="mono-num font-bold text-[#e53b27]">
-                      {s.practicum?.code} · Sesi {s.session?.sessionNumber} · {s.status}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="mono-num font-bold text-[#e53b27]">
+                        {s.practicum?.code} · Sesi {s.session?.sessionNumber} · {s.status}
+                      </span>
+                      {(s.version ?? 1) > 1 && (
+                        <span className="mono-num font-semibold text-[#08243a]">v{s.version}</span>
+                      )}
+                      {s.isLate && (
+                        <span className="font-bold text-red-700">· Terlambat</span>
+                      )}
+                    </div>
                     <h3 className="font-display text-sm font-bold text-[#08243a]">
                       {s.title} — {s.student?.name}{' '}
                       <span className="mono-num font-normal text-slate-500">
@@ -182,15 +211,63 @@ export function PortalServicesTab({
                     <p className="mono-num text-[11px] text-slate-500">
                       {s.fileName} · SHA3 {s.sha3Hash.slice(0, 14)}…
                       {s.score !== undefined ? ` · Skor: ${s.score}` : ''}
+                      {s.rubric
+                        ? ` (F:${s.rubric.format} A:${s.rubric.analysis} K:${s.rubric.conclusion})`
+                        : ''}
                     </p>
                   </div>
-                  <a
-                    href={`/api/v1/submissions/${encodeURIComponent(s.id)}/download`}
-                    download
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 font-semibold text-[#08243a] hover:border-[#08243a]"
-                  >
-                    <Download size={13} aria-hidden="true" /> Unduh
-                  </a>
+                  <div className="flex items-center gap-2">
+                    {(s.mimeType === 'application/pdf' || s.mimeType?.startsWith('image/')) && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSub(s)}
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold text-[#08243a] hover:border-[#08243a]"
+                      >
+                        <Eye size={13} aria-hidden="true" /> Pratinjau
+                      </button>
+                    )}
+                    <a
+                      href={`/api/v1/submissions/${encodeURIComponent(s.id)}/download`}
+                      download
+                      className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-300 bg-[#F8FAFC] px-3 font-semibold text-[#08243a] hover:border-[#08243a]"
+                    >
+                      <Download size={13} aria-hidden="true" /> Unduh
+                    </a>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(['format', 'analysis', 'conclusion'] as const).map((key) => {
+                    const label =
+                      key === 'format'
+                        ? 'Format (20%)'
+                        : key === 'analysis'
+                          ? 'Analisis (50%)'
+                          : 'Kesimpulan (30%)';
+                    const current = rubricMap[s.id] || {
+                      format: s.rubric ? String(s.rubric.format) : '',
+                      analysis: s.rubric ? String(s.rubric.analysis) : '',
+                      conclusion: s.rubric ? String(s.rubric.conclusion) : '',
+                    };
+                    return (
+                      <label key={key} className="text-[11px] font-semibold text-slate-600">
+                        {label}
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={current[key]}
+                          onChange={(e) =>
+                            setRubricMap((prev) => ({
+                              ...prev,
+                              [s.id]: { ...current, [key]: e.target.value },
+                            }))
+                          }
+                          placeholder="0–100"
+                          className="mono-num mt-1 h-8 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-[#08243a]"
+                        />
+                      </label>
+                    );
+                  })}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -199,8 +276,8 @@ export function PortalServicesTab({
                     max={100}
                     value={scoreMap[s.id] ?? (s.score !== undefined ? String(s.score) : '')}
                     onChange={(e) => setScoreMap({ ...scoreMap, [s.id]: e.target.value })}
-                    placeholder="Skor 0–100"
-                    className="mono-num h-9 w-28 rounded-md border border-slate-300 bg-white px-2.5 text-xs"
+                    placeholder="Atau skor manual"
+                    className="mono-num h-9 w-32 rounded-md border border-slate-300 bg-white px-2.5 text-xs"
                   />
                   <input
                     value={feedbackMap[s.id] ?? s.feedback ?? ''}
@@ -230,6 +307,57 @@ export function PortalServicesTab({
           </div>
         )}
       </section>
+
+      {previewSub && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pratinjau ${previewSub.fileName}`}
+          className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm"
+          onClick={() => setPreviewSub(null)}
+        >
+          <div
+            ref={previewDialogRef}
+            tabIndex={-1}
+            className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+              <div className="min-w-0">
+                <h2 className="truncate font-display text-sm font-bold text-[#08243a]">
+                  {previewSub.title} — {previewSub.fileName}
+                </h2>
+                <p className="mono-num text-[11px] text-slate-500">
+                  SHA3-256: {previewSub.sha3Hash}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewSub(null)}
+                aria-label="Tutup pratinjau"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto bg-slate-100 p-4">
+              {previewSub.mimeType?.startsWith('image/') ? (
+                <img
+                  src={`/api/v1/submissions/${encodeURIComponent(previewSub.id)}/download?inline=1`}
+                  alt={previewSub.fileName}
+                  className="mx-auto max-h-[72vh] rounded-lg border border-slate-200 bg-white object-contain"
+                />
+              ) : (
+                <iframe
+                  title={`Pratinjau PDF ${previewSub.fileName}`}
+                  src={`/api/v1/submissions/${encodeURIComponent(previewSub.id)}/download?inline=1`}
+                  className="h-[72vh] w-full rounded-lg border border-slate-200 bg-white"
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Leave Requests */}
       <section className="portal-card">

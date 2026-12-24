@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useFocusTrap } from '@/lib/useFocusTrap';
 
 interface ConfirmModalProps {
   open: boolean;
@@ -38,6 +39,8 @@ export function ConfirmModal({
     if (open) setReason('');
   }, [open]);
 
+  const dialogRef = useFocusTrap<HTMLDivElement>(open, onClose);
+
   if (!open) return null;
 
   return (
@@ -49,6 +52,8 @@ export function ConfirmModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >

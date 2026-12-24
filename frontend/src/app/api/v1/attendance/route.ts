@@ -8,6 +8,12 @@ import {
   recordAudit,
   saveDb,
 } from '@/lib/mockDb';
+import {
+  ROTATION_WINDOW_SECONDS,
+  deriveRotatingToken,
+  getCurrentWindowInfo,
+  verifyRotatingToken,
+} from '@/lib/attendanceQr';
 
 export async function GET(request: Request) {
   const user = getAuthUser(request);
@@ -46,13 +52,22 @@ export async function GET(request: Request) {
       .map(async (q) => {
         const session = db.sessions.find((s) => s.id === q.sessionId);
         const practicum = db.practicums.find((p) => p.id === q.practicumId);
-        const qrDataUrl = await QRCode.toDataURL(q.token, {
+        const { windowIndex, secondsRemaining } = getCurrentWindowInfo();
+        const currentToken =
+          q.rotatingSecret && session && practicum
+            ? deriveRotatingToken(practicum.code, session.sessionNumber, q.rotatingSecret, windowIndex)
+            : q.token;
+        const qrDataUrl = await QRCode.toDataURL(currentToken, {
           width: 240,
           margin: 2,
           color: { dark: '#08243a', light: '#ffffff' },
         });
         return {
           ...q,
+          token: currentToken,
+          rotating: Boolean(q.rotatingSecret),
+          rotationSeconds: q.rotatingSecret ? ROTATION_WINDOW_SECONDS : undefined,
+          secondsRemaining: q.rotatingSecret ? secondsRemaining : undefined,
           qrDataUrl,
           session: session ? { id: session.id, title: session.title, sessionNumber: session.sessionNumber } : null,
           practicum: practicum ? { id: practicum.id, code: practicum.code, name: practicum.name } : null,
@@ -133,16 +148,21 @@ export async function POST(request: Request) {
 
     const practicum = db.practicums.find((p) => p.id === session.practicumId);
     const validMinutes = Math.min(180, Math.max(5, Number(body.validMinutes) || 45));
-    const token = `SIPRAM-${practicum?.code || 'LAB'}-S${session.sessionNumber}-${crypto
-      .randomBytes(4)
-      .toString('hex')
-      .toUpperCase()}`;
+    const rotatingSecret = crypto.randomBytes(16).toString('hex');
+    const { windowIndex, secondsRemaining } = getCurrentWindowInfo();
+    const token = deriveRotatingToken(
+      practicum?.code || 'LAB',
+      session.sessionNumber,
+      rotatingSecret,
+      windowIndex,
+    );
 
     const qrRecord = {
       id: `aqr-${crypto.randomUUID().slice(0, 8)}`,
       practicumId: session.practicumId,
       sessionId: session.id,
       token,
+      rotatingSecret,
       expiresAt: new Date(Date.now() + validMinutes * 60 * 1000).toISOString(),
       createdBy: user.id,
       createdAt: new Date().toISOString(),
@@ -162,11 +182,20 @@ export async function POST(request: Request) {
       'GENERATE_ATTENDANCE_QR',
       'AttendanceQR',
       qrRecord.id,
-      `Membuat token QR presensi ${practicum?.code || ''} Sesi ${session.sessionNumber}`,
+      `Membuat token QR rotasi ${ROTATION_WINDOW_SECONDS}s ${practicum?.code || ''} Sesi ${session.sessionNumber}`,
     );
     saveDb(db);
 
-    return NextResponse.json({ ...qrRecord, qrDataUrl }, { status: 201 });
+    return NextResponse.json(
+      {
+        ...qrRecord,
+        rotating: true,
+        rotationSeconds: ROTATION_WINDOW_SECONDS,
+        secondsRemaining,
+        qrDataUrl,
+      },
+      { status: 201 },
+    );
   }
 
   if (body?.action === 'scan') {
@@ -178,12 +207,23 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Token presensi wajib diisi' }, { status: 400 });
     }
 
-    const qr = db.attendanceQRs.find((q) => q.token.toUpperCase() === token.toUpperCase());
+    const nowMs = Date.now();
+    const qr = db.attendanceQRs.find((q) => {
+      if (q.token.toUpperCase() === token.toUpperCase()) return true;
+      if (!q.rotatingSecret) return false;
+      const ses = db.sessions.find((s) => s.id === q.sessionId);
+      const prk = db.practicums.find((p) => p.id === q.practicumId);
+      if (!ses || !prk) return false;
+      return verifyRotatingToken(token, prk.code, ses.sessionNumber, q.rotatingSecret, nowMs);
+    });
     if (!qr) {
-      return NextResponse.json({ message: 'Token QR presensi tidak valid atau tidak ditemukan' }, { status: 404 });
+      return NextResponse.json(
+        { message: 'Token QR tidak valid atau sudah kedaluwarsa (rotasi 30 detik). Pindai ulang QR di layar proyektor.' },
+        { status: 404 },
+      );
     }
-    if (new Date(qr.expiresAt).getTime() < Date.now()) {
-      return NextResponse.json({ message: 'Token QR presensi sudah kedaluwarsa' }, { status: 400 });
+    if (new Date(qr.expiresAt).getTime() < nowMs) {
+      return NextResponse.json({ message: 'Sesi presensi QR sudah berakhir' }, { status: 400 });
     }
 
     const registration = db.registrations.find(

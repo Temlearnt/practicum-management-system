@@ -30,6 +30,7 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const [remote, setRemote] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -109,6 +110,10 @@ export function CommandPalette() {
 
   const items = [...quickPages, ...remote];
 
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query, open]);
+
   function go(href: string) {
     setOpen(false);
     router.push(href);
@@ -133,30 +138,44 @@ export function CommandPalette() {
       onClick={() => setOpen(false)}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-2xl border border-[var(--ln)] bg-[var(--surface-elevated)] text-[var(--ink)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="flex items-center gap-3 border-b border-[var(--ln)] px-4 py-3">
           <Search size={18} className="shrink-0 text-slate-400" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setActiveIndex((prev) => (items.length ? (prev + 1) % items.length : 0));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setActiveIndex((prev) =>
+                  items.length ? (prev - 1 + items.length) % items.length : 0,
+                );
+              } else if (e.key === 'Enter' && items[activeIndex]) {
+                e.preventDefault();
+                go(items[activeIndex].href);
+              }
+            }}
             placeholder="Cari praktikum, ID sertifikat, NIM, atau halaman…"
-            className="w-full bg-transparent text-sm text-[#08243a] outline-none placeholder:text-slate-400"
+            className="w-full bg-transparent text-sm text-[var(--ink)] outline-none placeholder:text-[var(--mut)]"
           />
           <button
             type="button"
             onClick={() => setOpen(false)}
             aria-label="Tutup pencarian"
-            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-[#08243a]"
+            className="rounded-md p-1 text-[var(--mut)] hover:bg-[var(--chip-hover)] hover:text-[var(--ink)]"
           >
             <X size={16} />
           </button>
         </div>
 
-        <div className="max-h-[55vh] overflow-y-auto p-2">
+        <div className="max-h-[55vh] overflow-y-auto p-2" role="listbox">
           {loading && items.length === 0 && (
             <p className="px-3 py-6 text-center text-xs text-slate-500">Mencari…</p>
           )}
@@ -165,28 +184,40 @@ export function CommandPalette() {
               Tidak ditemukan hasil untuk &ldquo;{query}&rdquo;.
             </p>
           )}
-          {items.map((item, idx) => (
-            <button
-              key={`${item.kind}-${item.href}-${idx}`}
-              type="button"
-              onClick={() => go(item.href)}
-              className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-[#F1F5F9]"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
-                  {renderIcon(item.kind)}
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[#08243a]">{item.title}</p>
-                  <p className="truncate text-xs text-slate-500">{item.subtitle}</p>
+          {items.map((item, idx) => {
+            const isSelected = idx === activeIndex;
+            return (
+              <button
+                key={`${item.kind}-${item.href}-${idx}`}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onClick={() => go(item.href)}
+                className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                  isSelected ? 'bg-[var(--chip-hover)]' : 'hover:bg-[var(--chip-bg)]'
+                }`}
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--ln)] bg-[var(--surface-warm)]">
+                    {renderIcon(item.kind)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[var(--ink)]">{item.title}</p>
+                    <p className="truncate text-xs text-[var(--mut)]">{item.subtitle}</p>
+                  </div>
                 </div>
-              </div>
-              <ArrowRight size={14} className="shrink-0 text-slate-400" aria-hidden="true" />
-            </button>
-          ))}
+                <ArrowRight
+                  size={14}
+                  className={`shrink-0 ${isSelected ? 'text-[var(--ac-text)]' : 'text-[var(--mut)]'}`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center justify-between border-t border-slate-200 bg-[#F8FAFC] px-4 py-2 text-[11px] text-slate-500">
+        <div className="flex items-center justify-between border-t border-[var(--ln)] bg-[var(--chip-bg)] px-4 py-2 text-[11px] text-[var(--mut)]">
           <span className="inline-flex items-center gap-1.5">
             <ClipboardCheck size={12} aria-hidden="true" />
             Pintasan cepat lintas modul SIPRAM

@@ -57,7 +57,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={() => void handleInstall()}
-        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#08243a]/20 bg-[#F8FAFC] font-semibold text-[#08243a] transition-colors hover:border-[#08243a] hover:bg-white ${
+        className={`theme-header-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border font-semibold transition-colors ${
           compact ? 'min-h-[34px] px-2.5 text-xs' : 'min-h-[38px] px-3 text-xs'
         }`}
       >
@@ -73,7 +73,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#08243a]/20 bg-[#F8FAFC] font-semibold text-[#08243a] transition-colors hover:border-[#08243a] hover:bg-white ${
+          className={`theme-header-btn inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border font-semibold transition-colors ${
             compact ? 'min-h-[34px] px-2.5 text-xs' : 'min-h-[38px] px-3 text-xs'
           }`}
         >

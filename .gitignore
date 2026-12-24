@@ -9,6 +9,7 @@ node_modules/
 # Build output
 backend/dist/
 frontend/.next/
+frontend/.next-dev/
 frontend/out/
 contracts/artifacts/
 contracts/cache/

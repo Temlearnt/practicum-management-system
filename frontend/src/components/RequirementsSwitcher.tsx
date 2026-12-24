@@ -2,13 +2,12 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown } from 'lucide-react';
 
 interface RequirementItem {
   id: string;
   title: string;
   subtitle: string;
-  stage: string;
   verification: string;
   document: string;
   description: string;
@@ -22,7 +21,6 @@ const requirements: RequirementItem[] = [
     id: 'akademik',
     title: 'Status Mahasiswa & KRS Aktif',
     subtitle: 'Mahasiswa aktif FT UNKRIS & prasyarat prodi',
-    stage: 'Tahap Akademik',
     verification: 'SIMAK UNKRIS',
     document: 'KRS Semester Berjalan',
     description:
@@ -39,7 +37,6 @@ const requirements: RequirementItem[] = [
     id: 'registrasi',
     title: 'Registrasi Portal & Kuota Lab',
     subtitle: 'Pemilihan mata praktikum sebelum kuota penuh',
-    stage: 'Tahap Pendaftaran',
     verification: 'Portal SIPRAM',
     document: 'Formulir Registrasi',
     description:
@@ -54,9 +51,8 @@ const requirements: RequirementItem[] = [
   },
   {
     id: 'pembayaran',
-    title: 'Pembayaran Midtrans (Snap, VA BNI & QRIS)',
-    subtitle: 'Pelunasan biaya administrasi terverifikasi',
-    stage: 'Tahap Keuangan',
+    title: 'Pembayaran Midtrans',
+    subtitle: 'Snap, Virtual Account BNI & QRIS terverifikasi',
     verification: 'Midtrans Otomatis',
     document: 'Status Lunas',
     description:
@@ -73,7 +69,6 @@ const requirements: RequirementItem[] = [
     id: 'kartu',
     title: 'Kartu Praktikum & Perlengkapan Lab',
     subtitle: 'Dokumen peserta & tata tertib keselamatan',
-    stage: 'Tahap Pelaksanaan',
     verification: 'Asisten Lab',
     document: 'Kartu Praktikum',
     description:
@@ -90,7 +85,6 @@ const requirements: RequirementItem[] = [
     id: 'kelulusan',
     title: 'Kehadiran, Laporan & Nilai SIMAK',
     subtitle: 'Syarat kelulusan & penerbitan sertifikat',
-    stage: 'Tahap Kelulusan',
     verification: 'Kalab → Dekanat',
     document: 'Sertifikat Resmi',
     description:
@@ -105,74 +99,150 @@ const requirements: RequirementItem[] = [
   },
 ];
 
-export function RequirementsSwitcher() {
+interface RequirementsSwitcherProps {
+  surface?: 'auto' | 'light' | 'dark';
+}
+
+export function RequirementsSwitcher({ surface = 'auto' }: RequirementsSwitcherProps) {
   const [selectedId, setSelectedId] = useState<string>('akademik');
   const current = requirements.find((item) => item.id === selectedId) || requirements[0];
+  const isForcedDark = surface === 'dark';
 
   return (
-    <div className="mt-10 grid items-start gap-6 lg:grid-cols-[0.88fr_1.32fr]">
-      <div className="flex flex-col gap-2">
-        {requirements.map((item) => {
-          const active = item.id === selectedId;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setSelectedId(item.id)}
-              className={`flex min-h-[56px] w-full items-center justify-between rounded-xl border px-4 py-3.5 text-left transition-colors ${
-                active
-                  ? 'border-[#e53b27] bg-white text-[#08243a] shadow-sm'
-                  : 'border-slate-200/80 bg-white/70 text-slate-700 hover:bg-white'
-              }`}
-            >
-              <span className="block">
-                <span className="block text-sm font-semibold">{item.title}</span>
-                <span className="mt-0.5 block text-xs text-slate-500">{item.subtitle}</span>
+    <div className="mt-8">
+      {/* HP: Accordion (tanpa kartu, pemisah garis 1px #D9DEE2) */}
+      <div className="divide-y divide-[var(--ln)] border-y border-[var(--ln)] lg:hidden">
+        {requirements.map((item, idx) => (
+          <details key={item.id} open={idx === 0} className="group py-4">
+            <summary className="home-press flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-4 py-2 text-left text-[var(--ink-heading)]">
+              <span className="flex items-baseline gap-4">
+                <span className="mono-num home-caption font-semibold text-[var(--mut)]">
+                  {idx + 1}
+                </span>
+                <span className="home-item-title">{item.title}</span>
               </span>
-              <ArrowRight
-                size={16}
-                className={`shrink-0 transition-transform ${
-                  active ? 'translate-x-0.5 text-[#e53b27]' : 'text-slate-400'
-                }`}
+              <ChevronDown
+                size={18}
+                className="home-accordion-chevron shrink-0 text-[var(--ink-heading)] group-open:rotate-180"
                 aria-hidden="true"
               />
-            </button>
-          );
-        })}
+            </summary>
+            <div className="home-accordion-body pb-2 pl-8 pt-2">
+              <p className="home-caption text-[var(--mut)]">
+                Verifikasi: {item.verification} · Dokumen: {item.document}
+              </p>
+              <p className="mt-2 text-[var(--ink)]">{item.description}</p>
+              <ul className="mt-4 space-y-2">
+                {item.points.map((pt) => (
+                  <li key={pt} className="flex items-start gap-2 text-[var(--ink)]">
+                    <Check
+                      size={16}
+                      className="mt-1 shrink-0 text-[#00385D]"
+                      aria-hidden="true"
+                    />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href={item.ctaHref}
+                className="home-press home-link home-btn-text mt-4 inline-flex min-h-[44px] items-center gap-2 underline-offset-4 hover:underline"
+              >
+                <span>{item.ctaLabel}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </div>
+          </details>
+        ))}
       </div>
 
-      <div className="perspective-container">
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-left sm:p-8">
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-            <span className="font-medium text-[#e53b27]">{current.stage}</span>
-            <span aria-hidden="true">·</span>
-            <span>Verifikasi: {current.verification}</span>
-            <span aria-hidden="true">·</span>
-            <span>Dokumen: {current.document}</span>
-          </div>
-          <h3 className="mt-3 font-display text-2xl font-semibold tracking-tight text-[#08243a]">
-            {current.title}
-          </h3>
-          <p className="mt-2.5 text-sm leading-relaxed text-slate-600">{current.description}</p>
-          <ul className="mt-5 space-y-2.5 border-t border-slate-100 pt-5 text-sm leading-relaxed text-slate-700">
-            {current.points.map((pt) => (
-              <li key={pt} className="flex items-start gap-2.5">
-                <Check
+      {/* Desktop: Daftar kiri, penjelasan kanan (tanpa kartu, garis pemisah 1px #D9DEE2) */}
+      <div className="hidden lg:grid lg:grid-cols-[0.9fr_1.3fr] lg:gap-12">
+        <div
+          className={`divide-y border-y ${
+            isForcedDark
+              ? 'divide-white/15 border-white/15'
+              : 'divide-[var(--ln)] border-[var(--ln)]'
+          }`}
+          role="tablist"
+          aria-label="Syarat peserta praktikum"
+        >
+          {requirements.map((item, idx) => {
+            const active = item.id === selectedId;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelectedId(item.id)}
+                className={`home-tab flex min-h-[44px] w-full items-center justify-between gap-4 border-l-2 py-4 pl-4 pr-2 text-left ${
+                  active
+                    ? 'border-[#00385D] bg-[var(--surface)] text-[var(--ink-heading)]'
+                    : isForcedDark
+                      ? 'border-transparent text-[#dce6e9] hover:text-white'
+                      : 'border-transparent text-[var(--ink)] hover:bg-[var(--surface)]'
+                }`}
+              >
+                <span className="flex items-start gap-4">
+                  <span
+                    className={`mono-num home-caption mt-1 font-semibold ${
+                      active ? 'text-[#00385D]' : 'text-[var(--mut)]'
+                    }`}
+                  >
+                    {idx + 1}
+                  </span>
+                  <span className="block">
+                    <span className="home-btn-text block text-[var(--ink-heading)]">
+                      {item.title}
+                    </span>
+                    <span className="home-caption mt-2 block text-[var(--mut)]">
+                      {item.subtitle}
+                    </span>
+                  </span>
+                </span>
+                <ArrowRight
                   size={16}
-                  className="mt-1 shrink-0 text-[#e53b27]"
+                  className={`shrink-0 ${active ? 'text-[#00385D]' : 'text-[var(--mut)]'}`}
                   aria-hidden="true"
                 />
-                <span>{pt}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-6">
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          className={`flex flex-col justify-between border-l pl-10 ${
+            isForcedDark ? 'border-white/15 text-white' : 'border-[var(--ln)] text-[var(--ink)]'
+          }`}
+        >
+          <div>
+            <p className="home-caption text-[var(--mut)]">
+              Verifikasi: {current.verification} · Dokumen: {current.document}
+            </p>
+            <h3 className="mt-4 text-[var(--ink-heading)]">{current.title}</h3>
+            <p className="mt-4 text-[var(--ink)]">{current.description}</p>
+            <ul className="mt-6 space-y-4 border-t border-[var(--ln)] pt-6">
+              {current.points.map((pt) => (
+                <li key={pt} className="flex items-start gap-2 text-[var(--ink)]">
+                  <Check
+                    size={16}
+                    className="mt-1 shrink-0 text-[#00385D]"
+                    aria-hidden="true"
+                  />
+                  <span>{pt}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-8">
             <Link
               href={current.ctaHref}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#08243a] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#e53b27]"
+              className="home-press home-link home-btn-text inline-flex min-h-[44px] items-center gap-2 underline-offset-4 hover:underline"
             >
-              {current.ctaLabel} →
+              <span>{current.ctaLabel}</span>
+              <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
         </div>

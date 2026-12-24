@@ -12,6 +12,13 @@ import {
 const reviewSchema = z.object({
   status: z.enum(['REVIEWED', 'REVISION']),
   score: z.number().min(0).max(100).optional(),
+  rubric: z
+    .object({
+      format: z.number().min(0).max(100),
+      analysis: z.number().min(0).max(100),
+      conclusion: z.number().min(0).max(100),
+    })
+    .optional(),
   feedback: z.string().trim().max(500).optional(),
 });
 
@@ -31,9 +38,17 @@ export async function PATCH(
   }
 
   const raw = await request.json().catch(() => null);
+  const rubricRaw = raw?.rubric;
   const parsed = reviewSchema.safeParse({
     ...raw,
     score: raw?.score !== undefined && raw?.score !== '' ? Number(raw.score) : undefined,
+    rubric: rubricRaw
+      ? {
+          format: Number(rubricRaw.format),
+          analysis: Number(rubricRaw.analysis),
+          conclusion: Number(rubricRaw.conclusion),
+        }
+      : undefined,
   });
   if (!parsed.success) {
     return NextResponse.json(
@@ -49,7 +64,16 @@ export async function PATCH(
   }
 
   sub.status = parsed.data.status;
-  if (parsed.data.score !== undefined) sub.score = parsed.data.score;
+  if (parsed.data.rubric) {
+    sub.rubric = parsed.data.rubric;
+    const weighted =
+      parsed.data.rubric.format * 0.2 +
+      parsed.data.rubric.analysis * 0.5 +
+      parsed.data.rubric.conclusion * 0.3;
+    sub.score = Math.round(weighted * 100) / 100;
+  } else if (parsed.data.score !== undefined) {
+    sub.score = parsed.data.score;
+  }
   sub.feedback = parsed.data.feedback || sub.feedback;
   sub.reviewedAt = new Date().toISOString();
   sub.reviewedBy = user.id;

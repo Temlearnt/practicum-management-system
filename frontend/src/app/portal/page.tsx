@@ -61,6 +61,8 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 import { PortalAnalyticsPanel, type AnalyticsData } from '@/components/PortalAnalyticsPanel';
 import { PortalServicesTab } from '@/components/PortalServicesTab';
 import { PortalMfaCard } from '@/components/PortalMfaCard';
+import { PortalLiveAttendanceBar } from '@/components/PortalLiveAttendanceBar';
+import { PortalBackupCard } from '@/components/PortalBackupCard';
 
 const PAGE_SIZE = 10;
 
@@ -2028,6 +2030,13 @@ function PortalWorkspaceInner() {
                   </button>
                 </form>
 
+                {qrSessionId && (
+                  <PortalLiveAttendanceBar
+                    sessionId={qrSessionId}
+                    onNewAttendance={() => void loadRoster(qrSessionId)}
+                  />
+                )}
+
                 {activeQRs.length > 0 && (
                   <div className="mt-5 grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
                     {activeQRs.slice(0, 4).map((q) => (
@@ -3691,6 +3700,10 @@ function PortalWorkspaceInner() {
           {activeTab === 'security' && (
             <>
               <PortalMfaCard />
+
+              {['KEPALA_LAB', 'DEKANAT'].includes(user.role) && (
+                <PortalBackupCard onRestored={() => void loadWorkspace()} />
+              )}
 
               <div className="grid gap-6 lg:grid-cols-2">
                 <section className="portal-card">

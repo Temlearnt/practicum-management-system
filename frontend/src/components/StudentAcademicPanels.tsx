@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { CalendarPlus, Download, FileUp, Send } from 'lucide-react';
-import { apiFetch, readApiError } from '@/lib/api';
+import { apiFetch, apiUploadWithProgress } from '@/lib/api';
 import { useToast } from '@/components/ToastProvider';
 import { FileDropzone } from '@/components/FileDropzone';
 
@@ -20,6 +20,8 @@ type SubmissionItem = {
   fileName: string;
   sha3Hash: string;
   status: 'SUBMITTED' | 'REVIEWED' | 'REVISION';
+  version?: number;
+  isLate?: boolean;
   score?: number;
   feedback?: string;
   submittedAt: string;
@@ -48,12 +50,14 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
   const [subNotes, setSubNotes] = useState('');
   const [subFile, setSubFile] = useState<File | null>(null);
   const [subBusy, setSubBusy] = useState(false);
+  const [subProgress, setSubProgress] = useState(0);
 
   const [leaveSessionId, setLeaveSessionId] = useState('');
   const [leaveType, setLeaveType] = useState<'SICK' | 'PERMISSION' | 'MAKEUP'>('PERMISSION');
   const [leaveReason, setLeaveReason] = useState('');
   const [leaveFile, setLeaveFile] = useState<File | null>(null);
   const [leaveBusy, setLeaveBusy] = useState(false);
+  const [leaveProgress, setLeaveProgress] = useState(0);
 
   useEffect(() => {
     if (sessions[0]) {
@@ -86,23 +90,29 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
       return;
     }
     setSubBusy(true);
+    setSubProgress(0);
     try {
       const fd = new FormData();
       fd.append('sessionId', subSessionId);
       fd.append('title', subTitle.trim());
       if (subNotes.trim()) fd.append('notes', subNotes.trim());
       fd.append('file', subFile);
-      const res = await apiFetch('/submissions', { method: 'POST', body: fd });
-      if (!res.ok) throw new Error(await readApiError(res));
+      const res = await apiUploadWithProgress('/submissions', fd, setSubProgress);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message || 'Gagal mengumpulkan laporan.');
+      }
+      setSubProgress(100);
       setSubTitle('');
       setSubNotes('');
       setSubFile(null);
-      showToast('Laporan praktikum berhasil dikumpulkan dan di-hash SHA3-256.', 'success');
+      showToast('Laporan praktikum berhasil dikumpulkan dan diverifikasi SHA3-256.', 'success');
       await loadData();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal mengumpulkan laporan.', 'error');
     } finally {
       setSubBusy(false);
+      setSubProgress(0);
     }
   }
 
@@ -113,14 +123,19 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
       return;
     }
     setLeaveBusy(true);
+    setLeaveProgress(0);
     try {
       const fd = new FormData();
       fd.append('sessionId', leaveSessionId);
       fd.append('leaveType', leaveType);
       fd.append('reason', leaveReason.trim());
       if (leaveFile) fd.append('file', leaveFile);
-      const res = await apiFetch('/leave-requests', { method: 'POST', body: fd });
-      if (!res.ok) throw new Error(await readApiError(res));
+      const res = await apiUploadWithProgress('/leave-requests', fd, setLeaveProgress);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message || 'Gagal mengirim pengajuan izin.');
+      }
+      setLeaveProgress(100);
       setLeaveReason('');
       setLeaveFile(null);
       showToast('Pengajuan izin / susulan dikirim ke Asisten Lab & Dosen.', 'success');
@@ -129,6 +144,7 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
       showToast(err instanceof Error ? err.message : 'Gagal mengirim pengajuan izin.', 'error');
     } finally {
       setLeaveBusy(false);
+      setLeaveProgress(0);
     }
   }
 
@@ -184,27 +200,49 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
               maxSizeMb={5}
             />
           </div>
+          {subBusy && (
+            <div className="space-y-1" role="progressbar" aria-valuenow={subProgress} aria-valuemin={0} aria-valuemax={100} aria-label="Progres unggah laporan">
+              <div className="flex justify-between text-xs font-semibold text-[#08243a]">
+                <span>Mengunggah berkas…</span>
+                <span className="mono-num">{subProgress}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full bg-[#e53b27] transition-all duration-150" style={{ width: `${subProgress}%` }} />
+              </div>
+            </div>
+          )}
           <button
             type="submit"
             disabled={subBusy}
             className="button button-primary w-full justify-center"
           >
             <Send size={14} aria-hidden="true" />
-            <span>{subBusy ? 'Mengunggah…' : 'Kumpulkan Laporan'}</span>
+            <span>{subBusy ? `Mengunggah (${subProgress}%)…` : 'Kumpulkan Laporan'}</span>
           </button>
         </form>
 
         {submissions.length > 0 && (
           <div className="mt-5 divide-y divide-slate-200 border-t border-slate-200 text-xs">
-            {submissions.slice(0, 6).map((s) => (
+            {submissions.slice(0, 8).map((s) => (
               <div key={s.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
                 <div className="min-w-0 flex-1">
-                  <span className="mono-num font-semibold text-[#e53b27]">
-                    {s.practicum?.code} · S{s.session?.sessionNumber}
-                  </span>
-                  <strong className="block truncate text-[#08243a]">{s.title}</strong>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mono-num font-semibold text-[#e53b27]">
+                      {s.practicum?.code} · S{s.session?.sessionNumber}
+                    </span>
+                    <span className="mono-num rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-[#08243a]">
+                      Revisi v{s.version || 1}
+                    </span>
+                    {s.isLate && (
+                      <span className="rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                        Terlambat
+                      </span>
+                    )}
+                  </div>
+                  <strong className="mt-0.5 block truncate text-[#08243a]">{s.title}</strong>
                   <p className="mono-num text-[11px] text-slate-500">
-                    {s.fileName} · SHA3 {s.sha3Hash.slice(0, 12)}…
+                    {s.fileName} · {new Date(s.submittedAt).toLocaleString('id-ID')} · SHA3{' '}
+                    {s.sha3Hash.slice(0, 12)}…
                   </p>
                   <p className="mt-0.5 text-slate-600">
                     Status:{' '}
@@ -294,13 +332,24 @@ export function StudentAcademicPanels({ sessions }: { sessions: SessionChoice[] 
               maxSizeMb={4}
             />
           </div>
+          {leaveBusy && leaveFile && (
+            <div className="space-y-1" role="progressbar" aria-valuenow={leaveProgress} aria-valuemin={0} aria-valuemax={100} aria-label="Progres unggah lampiran izin">
+              <div className="flex justify-between text-xs font-semibold text-[#08243a]">
+                <span>Mengunggah lampiran…</span>
+                <span className="mono-num">{leaveProgress}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full bg-[#e53b27] transition-all duration-150" style={{ width: `${leaveProgress}%` }} />
+              </div>
+            </div>
+          )}
           <button
             type="submit"
             disabled={leaveBusy}
             className="button button-primary w-full justify-center"
           >
             <Send size={14} aria-hidden="true" />
-            <span>{leaveBusy ? 'Mengirim…' : 'Kirim Pengajuan'}</span>
+            <span>{leaveBusy ? `Mengirim (${leaveProgress}%)…` : 'Kirim Pengajuan'}</span>
           </button>
         </form>
 

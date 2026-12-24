@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowRight,
   Award,
   CalendarDays,
   ClipboardCheck,
@@ -17,6 +18,24 @@ export function MobileBottomNav() {
   const { user } = useAuth();
 
   if (pathname === '/login') return null;
+
+  // On the landing page for guests/students, pin a clean single Registrasi CTA at bottom on mobile
+  if (pathname === '/' && (!user || user.role === 'MAHASISWA')) {
+    return (
+      <div
+        className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-[#0E2247]/95 px-4 py-2.5 backdrop-blur-md md:hidden"
+        style={{ paddingBottom: 'calc(0.625rem + env(safe-area-inset-bottom))' }}
+      >
+        <Link
+          href="/registrasi"
+          className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[4px] bg-[#E0A526] px-5 text-[15px] font-semibold text-[#0E2247] transition-colors hover:bg-[#c9921d]"
+        >
+          <span>Registrasi Praktikum</span>
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  }
 
   const isStaff = user && user.role !== 'MAHASISWA';
   const items = isStaff
@@ -43,7 +62,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Navigasi cepat seluler"
-      className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+      className="no-print theme-bottom-nav fixed inset-x-0 bottom-0 z-40 border-t backdrop-blur-md md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="grid grid-cols-4">
@@ -59,7 +78,7 @@ export function MobileBottomNav() {
               key={item.href}
               href={item.href}
               className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
-                active ? 'text-[#e53b27]' : 'text-slate-600 hover:text-[#08243a]'
+                active ? 'text-[var(--ac-text)]' : 'text-[var(--mut)] hover:text-[var(--ink)]'
               }`}
             >
               <Icon size={19} aria-hidden="true" />

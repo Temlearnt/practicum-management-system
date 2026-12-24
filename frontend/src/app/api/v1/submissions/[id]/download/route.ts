@@ -24,12 +24,17 @@ export async function GET(
     return NextResponse.json({ message: 'Berkas laporan tidak tersedia' }, { status: 404 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const wantInline = searchParams.get('inline') === '1';
   const safeName = sub.fileName.replace(/["\r\n]/g, '');
+  const mime = sub.mimeType || 'application/octet-stream';
+  const canInline = wantInline && (mime === 'application/pdf' || mime.startsWith('image/'));
   return new NextResponse(new Uint8Array(buf), {
     status: 200,
     headers: {
-      'Content-Type': sub.mimeType || 'application/octet-stream',
-      'Content-Disposition': `attachment; filename="${safeName}"`,
+      'Content-Type': mime,
+      'Content-Disposition': `${canInline ? 'inline' : 'attachment'}; filename="${safeName}"`,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 }
